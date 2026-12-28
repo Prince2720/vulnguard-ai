@@ -1,0 +1,9 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+data/targets/
+data/triage_cache.json
+out/
+.pytest_cache/
+.ruff_cache/

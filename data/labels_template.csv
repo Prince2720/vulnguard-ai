@@ -1,0 +1,3 @@
+finding_id,repo,commit_sha,path,line,cwe,label,source_type,reason
+example_0001,my-flask-app,abc1234,app/users.py,42,CWE-89,TP,vuln_app,Unsanitized request.args['id'] concatenated into cursor.execute()
+example_0002,my-flask-app,abc1234,app/users.py,67,CWE-89,FP,fix_commit,Constant SQL template with parameterized tuple binding

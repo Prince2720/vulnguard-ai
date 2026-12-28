@@ -1,0 +1,5 @@
+semgrep
+pydantic
+pytest
+ruff
+python-dotenv
