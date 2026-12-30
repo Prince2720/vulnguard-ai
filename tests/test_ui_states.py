@@ -61,6 +61,8 @@ class TestUiStatesAndHonesty(unittest.TestCase):
         self.assertIn("AI-only review, no scanner rules", HTML_PAGE)
         self.assertIn("/api/benchmark-artifacts", HTML_PAGE)
         self.assertIn('name === "multiResultState"', HTML_PAGE)
+        self.assertIn("legacyCopyText", HTML_PAGE)
+        self.assertIn("sharePreviewBox", HTML_PAGE)
 
 
 if __name__ == "__main__":

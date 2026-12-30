@@ -962,6 +962,17 @@ HTML_PAGE = r"""<!doctype html>
             <input id="webhookSecret" type="password" placeholder="Webhook secret (VG_WEBHOOK_SECRET)" style="width:190px; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:12px; background:var(--surface); color:var(--text);">
             <button type="button" class="mini-btn active" id="sendWebhookBtn">Send Alert</button>
           </div>
+          <div id="sharePreviewBox" class="hidden" style="border:1px solid var(--border);border-radius:10px;background:var(--surface-soft);padding:10px;display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11.5px;font-weight:700;color:var(--muted);">Shareable Summary</span>
+              <div class="btn-group">
+                <button type="button" class="mini-btn active" id="shareCopyAgainBtn">Copy Text</button>
+                <button type="button" class="mini-btn" id="shareDlTxtBtn">Download .txt</button>
+                <button type="button" class="mini-btn" id="shareCloseBtn">Close</button>
+              </div>
+            </div>
+            <textarea id="sharePreviewText" readonly style="width:100%;min-height:110px;resize:vertical;border:1px solid var(--border);border-radius:8px;padding:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:var(--surface);color:var(--text);"></textarea>
+          </div>
         </div>
 
         <!-- CODE RESULT -->
@@ -1378,9 +1389,40 @@ HTML_PAGE = r"""<!doctype html>
       const t = $("toast"); t.textContent = msg; t.classList.add("show");
       setTimeout(() => t.classList.remove("show"), 2000);
     }
-    function copyText(txt, label) {
-      if (!txt) return;
-      navigator.clipboard.writeText(txt).then(() => toast(`${label} copied`)).catch(() => toast("Copy unavailable"));
+    function legacyCopyText(txt) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return Boolean(ok);
+      } catch (_e) {
+        return false;
+      }
+    }
+    async function copyText(txt, label) {
+      if (!txt) return false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(txt);
+          toast(`${label} copied`);
+          return true;
+        } catch (_e) {}
+      }
+      if (legacyCopyText(txt)) {
+        toast(`${label} copied`);
+        return true;
+      }
+      toast("Select the summary text below and press Ctrl+C");
+      return false;
     }
     function downloadText(content, filename, mime) {
       const blob = new Blob([content], { type: mime });
@@ -1485,6 +1527,16 @@ HTML_PAGE = r"""<!doctype html>
       }
     }
 
+    let lastShareTxt = "";
+    let lastShareFile = "vulnguard-summary.txt";
+    $("shareCopyAgainBtn").addEventListener("click", () => {
+      const ta = $("sharePreviewText");
+      ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+      copyText(ta.value, "Share summary");
+    });
+    $("shareDlTxtBtn").addEventListener("click", () => lastShareTxt && downloadText(lastShareTxt, lastShareFile, "text/plain; charset=utf-8"));
+    $("shareCloseBtn").addEventListener("click", () => $("sharePreviewBox").classList.add("hidden"));
+
     // Export helpers
     async function requestExport(items, fmt, openPrint = false) {
       const res = await fetch("/api/export", {
@@ -1494,7 +1546,15 @@ HTML_PAGE = r"""<!doctype html>
       const out = await res.json();
       if (!res.ok) throw new Error(out.error || "Export failed");
       if (fmt === "share") {
-        copyText(out.content, "Share summary");
+        lastShareTxt = out.content || "";
+        lastShareFile = out.filename || "vulnguard-summary.txt";
+        $("sharePreviewText").value = lastShareTxt;
+        $("sharePreviewBox").classList.remove("hidden");
+        const copied = await copyText(lastShareTxt, "Share summary");
+        if (!copied) {
+          const ta = $("sharePreviewText");
+          ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+        }
       } else if (openPrint) {
         const w = window.open("", "_blank");
         if (w) { w.document.open(); w.document.write(out.content); w.document.close(); }
