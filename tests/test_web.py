@@ -30,7 +30,7 @@ class TestWebPlayground(unittest.TestCase):
         self.assertTrue(res["patch"]["git_apply_ok"])
         self.assertTrue(res["patch"]["syntax_valid"])
         self.assertEqual(res["slice"]["path"], "evil.py")
-        self.assertIn("Database Injection Risk", res["plain_english"]["headline"])
+        self.assertIn("SQL Injection Risk", res["plain_english"]["headline"])
         self.assertIn("risk_band", res["plain_english"])
 
 
