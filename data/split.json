@@ -1,0 +1,33 @@
+{
+  "method": "sha256_case_id_mod_100",
+  "tune_pct_target": 70,
+  "tune_count": 19,
+  "final_count": 5,
+  "note": "Do NOT tune prompts, rules, or thresholds on the final split.",
+  "assignments": {
+    "BM-01": "final",
+    "BM-02": "tune",
+    "BM-03": "tune",
+    "BM-04": "tune",
+    "BM-05": "tune",
+    "BM-06": "tune",
+    "BM-07": "tune",
+    "BM-08": "tune",
+    "BM-09": "tune",
+    "BM-10": "tune",
+    "BM-11": "tune",
+    "BM-12": "tune",
+    "BM-13": "tune",
+    "BM-14": "tune",
+    "BM-15": "final",
+    "BM-16": "tune",
+    "BM-17": "tune",
+    "BM-18": "final",
+    "BM-19": "tune",
+    "BM-20": "final",
+    "BM-21": "tune",
+    "BM-22": "tune",
+    "BM-23": "tune",
+    "BM-24": "final"
+  }
+}
