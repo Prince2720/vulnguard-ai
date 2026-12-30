@@ -552,6 +552,52 @@ HTML_PAGE = r"""<!doctype html>
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
     }
 
+    /* Creator, mission & roadmap closing band */
+    .creator-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: stretch; }
+    @media (max-width: 900px) { .creator-grid { grid-template-columns: 1fr; } }
+    .creator-card {
+      background: linear-gradient(145deg, #111827 0%, #172554 100%);
+      border: 1px solid #253663; color: #f8fafc; border-radius: 18px; padding: 26px 28px;
+      box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 12px;
+    }
+    .creator-badge {
+      align-self: flex-start; font-size: 10.8px; font-weight: 800; letter-spacing: .09em;
+      text-transform: uppercase; color: #93c5fd; background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 999px;
+    }
+    .creator-card h2 { margin: 0; font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -0.025em; line-height: 1.2; }
+    .creator-card p { margin: 0; font-size: 13.8px; color: #cbd5e1; line-height: 1.6; }
+    .creator-sig {
+      margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .creator-name { font-size: 15px; font-weight: 800; color: #fff; }
+    .creator-role { font-size: 12px; color: #93c5fd; display: block; }
+    .creator-link {
+      text-decoration: none; font-size: 12px; font-weight: 700; color: #fff;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+      padding: 7px 12px; border-radius: 999px;
+    }
+    .creator-link:hover { background: rgba(255,255,255,0.2); }
+
+    .roadmap-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 24px 26px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 12px;
+    }
+    .roadmap-card h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .roadmap-list { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+    .rm-item {
+      display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
+      border: 1px solid var(--border); background: var(--surface-soft); border-radius: 11px;
+    }
+    .rm-dot {
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
+      padding: 3px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .rm-item strong { display: block; font-size: 13px; line-height: 1.25; }
+    .rm-item span { font-size: 12px; color: var(--muted); }
+
     .eng-only { display: none; }
     body.mode-engineer .eng-only { display: block; }
     body.mode-engineer .eng-flex { display: flex; }
@@ -1059,10 +1105,58 @@ HTML_PAGE = r"""<!doctype html>
         </details>
       </div>
     </section>
+
+    <!-- CREATOR, MISSION & COMING SOON -->
+    <section class="kb-section" id="about-creator">
+      <div class="creator-grid">
+        <article class="creator-card">
+          <span class="creator-badge">About the Creator &amp; Mission</span>
+          <h2>Thought, designed, and built by Sarvesh Kumar Shukla.</h2>
+          <p><strong>Why VulnGuard-AI was built:</strong> Modern teams ship code faster than manual security reviews can keep up, yet traditional static scanners overwhelm developers with noisy false positives — while naive AI bots hallucinate issues or get fooled by prompt injections.</p>
+          <p>VulnGuard-AI bridges that gap with a practical, honest security engine: deterministic static discovery, focused context slicing, adaptive dual-role AI verification, safe minimal patches, and shareable reports anyone on a team can act on immediately.</p>
+          <div class="creator-sig">
+            <div>
+              <span class="creator-name">Sarvesh Kumar Shukla</span>
+              <span class="creator-role">Creator, Designer &amp; Developer — VulnGuard-AI</span>
+            </div>
+            <a href="https://github.com/Prince2720/vulnguard-ai" target="_blank" rel="noopener noreferrer" class="creator-link">View on GitHub →</a>
+          </div>
+        </article>
+
+        <article class="roadmap-card">
+          <div>
+            <div class="kb-eyebrow">Roadmap</div>
+            <h3>Features Coming Soon</h3>
+          </div>
+          <div class="roadmap-list">
+            <div class="rm-item">
+              <span class="rm-dot">Next</span>
+              <div><strong>Live Benchmark Suite (100+ Real Findings)</strong><span>Side-by-side Precision, Recall &amp; FPR charts comparing raw Semgrep vs. VulnGuard-AI.</span></div>
+            </div>
+            <div class="rm-item">
+              <span class="rm-dot">Next</span>
+              <div><strong>Multi-Language Call Graphs (Tree-sitter + SCIP)</strong><span>Deep cross-file taint slicing beyond Python into TypeScript, JavaScript, and Go.</span></div>
+            </div>
+            <div class="rm-item">
+              <span class="rm-dot">Soon</span>
+              <div><strong>Real-Time GitHub / GitLab App Webhooks</strong><span>Automatic PR review comments and GPG-signed verified fix pull requests.</span></div>
+            </div>
+            <div class="rm-item">
+              <span class="rm-dot">Soon</span>
+              <div><strong>Firecracker MicroVM Test Sandboxes</strong><span>Hardware-isolated test runs with zero network access for enterprise repositories.</span></div>
+            </div>
+            <div class="rm-item">
+              <span class="rm-dot">Soon</span>
+              <div><strong>Transitive Dependency Graphs &amp; Lockfiles</strong><span>Deep scanning across <code>poetry.lock</code>, <code>uv.lock</code>, <code>package-lock.json</code>, and <code>go.mod</code>.</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
 
   <footer>
-    <span>VulnGuard-AI • Security Review Studio</span>
+    <span>VulnGuard-AI • Thought, designed &amp; built by Sarvesh Kumar Shukla</span>
     <span>Runs locally on 127.0.0.1 • Zero external CDN dependencies</span>
   </footer>
   <div class="toast" id="toast">Done</div>
