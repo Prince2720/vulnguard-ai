@@ -16,10 +16,14 @@ from __future__ import annotations
 
 import base64
 import html
+import hmac
 import io
 import json
+import os
 import re
 import sqlite3
+import stat
+import subprocess
 import tempfile
 import threading
 import urllib.error
@@ -36,6 +40,8 @@ from vulnguard.url_audit import validate_public_url
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB raw upload cap
 MAX_ZIP_FILES = 80
 MAX_ZIP_FILE_BYTES = 256 * 1024
+MAX_ZIP_DEPTH = 10
+MAX_ZIP_TOTAL_UNCOMPRESSED = 15 * 1024 * 1024  # 15 MB zip-bomb cap
 ALLOWED_CODE_EXTS = frozenset({
     ".py", ".sql", ".js", ".ts", ".jsx", ".tsx", ".php", ".java", ".go", ".rb", ".txt", ".toml", ".cfg",
 })
@@ -364,6 +370,13 @@ def _verdict_label(verdict: str) -> str:
     return "NEEDS REVIEW"
 
 
+COMPLIANCE_DISCLAIMER = (
+    "Disclaimer: Informational security review output only — NOT a compliance certification, "
+    "formal penetration test, or legal attestation. Code submitted for AI triage is sent to "
+    "the configured model provider."
+)
+
+
 def build_export_bundle(
     items: Sequence[Dict[str, Any]],
     tone: str = "executive",
@@ -379,7 +392,16 @@ def build_export_bundle(
 
     if fmt == "json":
         return (
-            json.dumps({"generated_at": ts, "tone": tone_key, "items": list(items)}, indent=2, ensure_ascii=False),
+            json.dumps(
+                {
+                    "generated_at": ts,
+                    "tone": tone_key,
+                    "disclaimer": COMPLIANCE_DISCLAIMER,
+                    "items": list(items),
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
             "application/json; charset=utf-8",
             f"vulnguard-report-{stamp}.json",
         )
@@ -392,18 +414,21 @@ def build_export_bundle(
             if kind == "url":
                 lines.append(
                     f"- Website {data.get('final_url') or data.get('url')}: "
-                    f"Grade {data.get('grade', '?')} ({data.get('score', 0)}/100) — "
+                    f"Grade {data.get('grade', '?')} ({data.get('score', 0)}/100, estimated) — "
                     f"{sum(1 for c in (data.get('checks') or []) if c.get('status') == 'fail')} critical gap(s)."
                 )
             else:
                 v = data.get("verdict") or {}
                 s = data.get("summary") or {}
                 status = _verdict_label(str(v.get("verdict", "")))
+                has_cvss = float(v.get("cvss_estimate", 0.0) or 0.0) > 0
+                cvss_note = f" (est. CVSS {float(v.get('cvss_estimate', 0.0)):.1f}/10)" if has_cvss else ""
                 lines.append(
                     f"- {s.get('headline') or v.get('cwe') or 'Code check'}: "
-                    f"{status} (CVSS {float(v.get('cvss_estimate', 0.0)):.1f}/10) — "
+                    f"{status}{cvss_note} — "
                     f"{s.get('what_to_do') or v.get('recommended_fix') or 'No action needed.'}"
                 )
+        lines.append(f"\nNote: {COMPLIANCE_DISCLAIMER}")
         return (
             "\n".join(lines),
             "text/plain; charset=utf-8",
@@ -445,11 +470,14 @@ def build_export_bundle(
                     f"<h3>Suggested Minimal Fix</h3><pre>{html.escape(str(patch))}</pre>"
                     if patch and tone_key != "executive" else ""
                 )
+                cvss_val = float(v.get("cvss_estimate", 0.0) or 0.0)
+                conf_band = str(v.get("confidence_band") or ("High" if float(v.get("confidence", 0)) >= 0.8 else "Medium" if float(v.get("confidence", 0)) >= 0.55 else "Low"))
+                cvss_html = f"est. CVSS {cvss_val:.1f}/10 • " if cvss_val > 0 else ""
                 sections.append(
                     f"<section class='card'>"
                     f"<div class='eyebrow'>CHECK #{idx} • {html.escape(_verdict_label(str(v.get('verdict',''))))}</div>"
                     f"<h2>{html.escape(str(s.get('headline') or v.get('cwe') or 'Code Security Review'))}</h2>"
-                    f"<div class='score'>Risk: <strong>{html.escape(str(s.get('risk_band','Low')))}</strong> (CVSS {float(v.get('cvss_estimate',0.0)):.1f}/10) • Confidence {round(float(v.get('confidence',0))*100)}% • {html.escape(str(data.get('language',''))).upper()}</div>"
+                    f"<div class='score'>Risk: <strong>{html.escape(str(s.get('risk_band','Low')))}</strong> ({cvss_html}Confidence: {html.escape(conf_band)} [model-reported, uncalibrated]) • {html.escape(str(data.get('language',''))).upper()}</div>"
                     f"<p>{html.escape(str(body_text or ''))}</p>"
                     f"<p><strong>Recommended Action:</strong> {html.escape(str(s.get('what_to_do') or v.get('recommended_fix') or 'No action needed.'))}</p>"
                     f"<div class='meta'>OWASP: {html.escape(comp['owasp'])} &nbsp;|&nbsp; NIST: {html.escape(comp['nist'])} &nbsp;|&nbsp; CWE: {html.escape(str(v.get('cwe') or 'N/A'))}</div>"
@@ -478,7 +506,10 @@ def build_export_bundle(
             f"<header><div><h1>VulnGuard-AI Security Report</h1><div class='sub'>Tone: {html.escape(tone_key.title())} &nbsp;•&nbsp; {len(items)} check(s)</div></div>"
             f"<div class='sub'>{html.escape(ts)}</div></header>"
             f"{''.join(sections)}"
-            "<footer style='font-size:11px;color:#64748b;margin-top:24px;'>Generated locally by VulnGuard-AI Security Review Studio. No API keys or raw credentials included.</footer>"
+            "<footer style='font-size:11px;color:#64748b;margin-top:24px;border-top:1px solid #e3dfd5;padding-top:10px;'>"
+            f"Generated locally by VulnGuard-AI Security Review Studio. No API keys or raw credentials included.<br>"
+            f"<strong>{html.escape(COMPLIANCE_DISCLAIMER)}</strong>"
+            "</footer>"
             "</body></html>"
         )
         return doc, "text/html; charset=utf-8", f"vulnguard-report-{stamp}.html"
@@ -503,9 +534,12 @@ def build_export_bundle(
             v = data.get("verdict") or {}
             s = data.get("summary") or {}
             comp = get_compliance_info(str(v.get("cwe", "")))
+            cvss_val = float(v.get("cvss_estimate", 0.0) or 0.0)
+            conf_band = str(v.get("confidence_band") or ("High" if float(v.get("confidence", 0)) >= 0.8 else "Medium" if float(v.get("confidence", 0)) >= 0.55 else "Low"))
+            cvss_part = f" | **Est. CVSS:** `{cvss_val:.1f}/10`" if cvss_val > 0 else ""
             md.extend([
                 f"## {idx}. {s.get('headline') or v.get('cwe') or 'Code Check'}",
-                f"- **Verdict:** `{_verdict_label(str(v.get('verdict', '')))}` | **Risk:** {s.get('risk_band', 'Low')} (CVSS `{float(v.get('cvss_estimate', 0.0)):.1f}/10`) | **Confidence:** `{round(float(v.get('confidence', 0)) * 100)}%`",
+                f"- **Verdict:** `{_verdict_label(str(v.get('verdict', '')))}` | **Risk:** {s.get('risk_band', 'Low')}{cvss_part} | **Confidence:** `{conf_band}` (model-reported, uncalibrated)",
             ])
             if tone_key == "compliance":
                 md.append(f"- **Compliance:** {comp['owasp']} | {comp['nist']} | `{v.get('cwe') or 'N/A'}`")
@@ -517,6 +551,7 @@ def build_export_bundle(
             if patch and tone_key != "executive":
                 md.extend(["", "```diff", str(patch).rstrip("\n"), "```"])
             md.append("")
+    md.append(f"> **{COMPLIANCE_DISCLAIMER}**")
     return "\n".join(md), "text/markdown; charset=utf-8", f"vulnguard-report-{stamp}.md"
 
 
@@ -534,15 +569,27 @@ def extract_uploaded_files(filename: str, content_b64: str) -> List[Tuple[str, s
         return [(safe_name, raw[:MAX_ZIP_FILE_BYTES].decode("utf-8", errors="replace"))]
 
     extracted: List[Tuple[str, str]] = []
+    total_uncompressed = 0
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            rel = info.filename.replace("\\", "/").lstrip("/")
-            if ".." in rel.split("/") or rel.startswith(".git/"):
+            # Reject symlinks (Unix S_IFLNK mode bits).
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == stat.S_IFLNK:
+                continue
+            raw_rel = info.filename.replace("\\", "/")
+            if raw_rel.startswith("/") or re.match(r"^[A-Za-z]:", raw_rel):
+                continue
+            parts = [pt for pt in raw_rel.split("/") if pt]
+            if not parts or ".." in parts or parts[0] == ".git" or len(parts) > MAX_ZIP_DEPTH:
                 continue
             if info.file_size > MAX_ZIP_FILE_BYTES:
                 continue
+            total_uncompressed += info.file_size
+            if total_uncompressed > MAX_ZIP_TOTAL_UNCOMPRESSED:
+                raise ValueError("ZIP exceeds maximum total uncompressed size limit.")
+            rel = "/".join(parts)
             p = Path(rel)
             if p.suffix.lower() not in ALLOWED_CODE_EXTS and not p.name.lower().startswith("requirements"):
                 continue
@@ -599,8 +646,34 @@ def parse_github_url(raw_url: str) -> Dict[str, str]:
     if len(parts) >= 5 and parts[2] == "blob":
         ref = parts[3]
         file_path = "/".join(parts[4:])
+        if ".." in file_path.split("/") or "\\" in file_path or ".." in ref:
+            raise ValueError("Invalid path traversal sequence in GitHub URL.")
         return {"kind": "blob", "owner": owner, "repo": repo, "ref": ref, "path": file_path}
     return {"kind": "repo", "owner": owner, "repo": repo, "ref": "", "path": ""}
+
+
+def safe_git_clone(raw_url: str, dest_dir: str | Path, timeout: float = 30.0) -> None:
+    """Shallow-clone a public GitHub repo with hooks & submodules disabled."""
+    info = parse_github_url(raw_url)
+    clone_url = f"https://github.com/{info['owner']}/{info['repo']}.git"
+    proc = subprocess.run(
+        [
+            "git",
+            "-c", "core.hooksPath=/dev/null",
+            "-c", "protocol.file.allow=never",
+            "clone",
+            "--depth", "1",
+            "--single-branch",
+            "--no-recurse-submodules",
+            clone_url,
+            str(dest_dir),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git clone failed: {(proc.stderr or proc.stdout)[:300]}")
 
 
 def fetch_github_target(
@@ -663,14 +736,24 @@ def fetch_github_target(
     return info, files
 
 
+def is_webhook_enabled() -> bool:
+    return bool(os.environ.get("VG_WEBHOOK_SECRET", "").strip())
+
+
 def send_webhook_alert(
     webhook_url: str,
     summary_text: str,
     cvss: float,
     min_cvss: float = 7.0,
+    provided_secret: str = "",
     poster: Optional[Callable[[str, Dict[str, str], Dict[str, Any], float], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Send a Slack/Discord/generic JSON alert ONLY when ``cvss >= min_cvss``."""
+    """Send a Slack/Discord/generic JSON alert ONLY when auth secret matches and CVSS >= min_cvss."""
+    expected = os.environ.get("VG_WEBHOOK_SECRET", "").strip()
+    if not expected:
+        raise PermissionError("Webhook disabled: set VG_WEBHOOK_SECRET in .env to enable outbound alerts.")
+    if not provided_secret or not hmac.compare_digest(expected, provided_secret.strip()):
+        raise PermissionError("Invalid or missing webhook secret (X-VulnGuard-Secret).")
     if cvss < min_cvss:
         return {"sent": False, "reason": f"Skipped: CVSS {cvss:.1f} is below alert threshold {min_cvss:.1f}."}
     safe_url = validate_public_url(webhook_url)

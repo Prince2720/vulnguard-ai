@@ -127,25 +127,35 @@ class TestStudioFeatures(unittest.TestCase):
         self.assertEqual(files[0][0], "app.py")
 
     def test_webhook_cvss_gate_and_ssrf_block(self):
-        skipped = send_webhook_alert("https://hooks.slack.com/services/a/b/c", "hi", cvss=4.0)
-        self.assertFalse(skipped["sent"])
-
-        with self.assertRaises(ValueError):
-            send_webhook_alert("http://127.0.0.1/hook", "hi", cvss=9.0)
-
         from unittest import mock
 
-        posted = []
-        with mock.patch("vulnguard.studio_features.validate_public_url", return_value="https://example.com/hook"):
-            ok = send_webhook_alert(
-                "https://example.com/hook",
-                "alert",
-                cvss=8.5,
-                poster=lambda u, h, b, t: (posted.append((u, b)), {"status": 200})[1],
-            )
-        self.assertTrue(ok["sent"])
-        self.assertEqual(len(posted), 1)
-        self.assertEqual(posted[0][1]["text"], "alert")
+        # Disabled by default when VG_WEBHOOK_SECRET is unset.
+        with mock.patch.dict("os.environ", {"VG_WEBHOOK_SECRET": ""}, clear=False):
+            with self.assertRaises(PermissionError):
+                send_webhook_alert("https://example.com/hook", "hi", cvss=9.0)
+
+        with mock.patch.dict("os.environ", {"VG_WEBHOOK_SECRET": "top-secret"}, clear=False):
+            with self.assertRaises(PermissionError):
+                send_webhook_alert("https://example.com/hook", "hi", cvss=9.0, provided_secret="wrong")
+
+            skipped = send_webhook_alert("https://hooks.slack.com/services/a/b/c", "hi", cvss=4.0, provided_secret="top-secret")
+            self.assertFalse(skipped["sent"])
+
+            with self.assertRaises(ValueError):
+                send_webhook_alert("http://127.0.0.1/hook", "hi", cvss=9.0, provided_secret="top-secret")
+
+            posted = []
+            with mock.patch("vulnguard.studio_features.validate_public_url", return_value="https://example.com/hook"):
+                ok = send_webhook_alert(
+                    "https://example.com/hook",
+                    "alert",
+                    cvss=8.5,
+                    provided_secret="top-secret",
+                    poster=lambda u, h, b, t: (posted.append((u, b)), {"status": 200})[1],
+                )
+            self.assertTrue(ok["sent"])
+            self.assertEqual(len(posted), 1)
+            self.assertEqual(posted[0][1]["text"], "alert")
 
     def test_apply_patch_and_recheck_reduces_risk(self):
         vuln_code = (
