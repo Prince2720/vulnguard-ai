@@ -1,0 +1,64 @@
+{
+  "source": "eval/tune_v2_gemini_single.json",
+  "split": "tune",
+  "n": 19,
+  "note": "author-written, small, not independent",
+  "thresholds": [
+    {
+      "threshold": 0.5,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.6,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.8,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.85,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.9,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    },
+    {
+      "threshold": 0.95,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fp_suppression": 1.0,
+      "coverage": 1.0,
+      "unsure_rate": 0.0
+    }
+  ]
+}

@@ -1,0 +1,515 @@
+{
+  "metadata": {
+    "timestamp": "2026-12-30T11:24:09+00:00",
+    "git_commit": "fc3fe29",
+    "prompt_version": "v2.0",
+    "rule_set_hash": "0795fe6ebbe1518b",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "mode": "single",
+    "split": "final",
+    "split_label": "run once (held-out)",
+    "corpus_name": "Built-In 24-Case Curated Corpus (author-written, small, not independent)",
+    "corpus_warning": "author-written, small, not independent",
+    "corpus_total_available": 24,
+    "n": 5
+  },
+  "corpus_name": "Built-In 24-Case Curated Corpus (author-written, small, not independent)",
+  "corpus_note": "author-written, small, not independent. Tune/final split persisted in data/split.json.",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "mode": "single",
+  "split": "final",
+  "case_count": 5,
+  "total_ms": 37009.86,
+  "second_pass_count": 0,
+  "injections_caught": 0,
+  "reason_code_breakdown": {
+    "OK": 5
+  },
+  "baseline": {
+    "n": 5,
+    "decisive": 5,
+    "missing": 0,
+    "coverage": 1.0,
+    "unsure_rate": 0.0,
+    "counts": {
+      "tp": 1,
+      "fp": 4,
+      "tn": 0,
+      "fn": 0,
+      "unsure": 0
+    },
+    "views": {
+      "unsure_as_flagged": {
+        "policy": "flagged",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.2,
+        "precision_ci": {
+          "low": 0.0362,
+          "high": 0.6245,
+          "n": 5
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 0.3333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "false_discovery_rate": 0.8,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_as_dismissed": {
+        "policy": "dismissed",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.2,
+        "precision_ci": {
+          "low": 0.0362,
+          "high": 0.6245,
+          "n": 5
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 0.3333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "false_discovery_rate": 0.8,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_excluded": {
+        "policy": "excluded",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.2,
+        "precision_ci": {
+          "low": 0.0362,
+          "high": 0.6245,
+          "n": 5
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 0.3333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "false_discovery_rate": 0.8,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      }
+    },
+    "precision": 0.2,
+    "precision_ci": {
+      "low": 0.0362,
+      "high": 0.6245,
+      "n": 5
+    },
+    "recall": 1.0,
+    "recall_ci": {
+      "low": 0.2065,
+      "high": 1.0,
+      "n": 1
+    },
+    "f1": 0.3333,
+    "false_positive_rate": 1.0,
+    "false_positive_rate_ci": {
+      "low": 0.5101,
+      "high": 1.0,
+      "n": 4
+    },
+    "false_discovery_rate": 0.8,
+    "fp_suppression": 0.0,
+    "fp_suppression_ci": {
+      "low": 0.0,
+      "high": 0.4899,
+      "n": 4
+    },
+    "latency": {
+      "n": 0,
+      "mean_ms": 0.0,
+      "median_ms": 0.0,
+      "p95_ms": 0.0
+    }
+  },
+  "baseline_label": "flag_all_baseline",
+  "semgrep_baseline": {
+    "available": false,
+    "label": "Semgrep rules only",
+    "reason": "semgrep CLI not installed on this machine"
+  },
+  "vulnguard": {
+    "n": 5,
+    "decisive": 5,
+    "missing": 0,
+    "coverage": 1.0,
+    "unsure_rate": 0.0,
+    "counts": {
+      "tp": 1,
+      "fp": 0,
+      "tn": 4,
+      "fn": 0,
+      "unsure": 0
+    },
+    "views": {
+      "unsure_as_flagged": {
+        "policy": "flagged",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_as_dismissed": {
+        "policy": "dismissed",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_excluded": {
+        "policy": "excluded",
+        "n": 5,
+        "decisive": 5,
+        "missing": 0,
+        "confusion": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.4899,
+          "n": 4
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.5101,
+          "high": 1.0,
+          "n": 4
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      }
+    },
+    "precision": 1.0,
+    "precision_ci": {
+      "low": 0.2065,
+      "high": 1.0,
+      "n": 1
+    },
+    "recall": 1.0,
+    "recall_ci": {
+      "low": 0.2065,
+      "high": 1.0,
+      "n": 1
+    },
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "false_positive_rate_ci": {
+      "low": 0.0,
+      "high": 0.4899,
+      "n": 4
+    },
+    "false_discovery_rate": 0.0,
+    "fp_suppression": 1.0,
+    "fp_suppression_ci": {
+      "low": 0.5101,
+      "high": 1.0,
+      "n": 4
+    },
+    "latency": {
+      "n": 5,
+      "mean_ms": 2954.79,
+      "median_ms": 1610.6,
+      "p95_ms": 6436.72
+    }
+  },
+  "cases": [
+    {
+      "case_id": "BM-01",
+      "title": "Flask SQLi f-string",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "final",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.99,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 1610.6,
+      "correct": true,
+      "rationale": "No parameterization or input sanitization is applied to the untrusted request parameter before it is directly interpolated into the SQL query string using an f-string.",
+      "error": null
+    },
+    {
+      "case_id": "BM-15",
+      "title": "Constant SQL query",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "final",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 1.0,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 1555.65,
+      "correct": true,
+      "rationale": "The SQL query is a constant string and uses parameterized arguments with an empty tuple, effectively neutralizing any possibility of SQL injection.",
+      "error": null
+    },
+    {
+      "case_id": "BM-18",
+      "title": "subprocess arg list (no shell)",
+      "category": "Command Injection",
+      "cwe": "CWE-78",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "final",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.99,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 1532.01,
+      "correct": true,
+      "rationale": "The application uses subprocess.run with a list-form argument ('subprocess_arg_list'), passing the untrusted input 'host' as a distinct argument rather than part of a raw shell command string. This effectively neutralizes OS command injection (CWE-78) because the shell is not invoked and arguments are not interpreted as shell metacharacters.",
+      "error": null
+    },
+    {
+      "case_id": "BM-20",
+      "title": "ast.literal_eval safe parse",
+      "category": "Code Injection",
+      "cwe": "CWE-94",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "final",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 1.0,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 3638.96,
+      "correct": true,
+      "rationale": "The code uses ast.literal_eval to safely parse untrusted input. ast.literal_eval only evaluates safely parsable literals such as strings, numbers, tuples, lists, dicts, booleans, and None, preventing arbitrary code execution.",
+      "error": null
+    },
+    {
+      "case_id": "BM-24",
+      "title": "Safe ORM filter()",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "final",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.99,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 6436.72,
+      "correct": true,
+      "rationale": "The code uses Django ORM's filter() method with keyword arguments, which automatically parameterizes the query and protects against SQL injection.",
+      "error": null
+    }
+  ]
+}

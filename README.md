@@ -35,5 +35,13 @@ Python-only SAST triage agent: Semgrep candidates -> context slice -> LLM verdic
 - tests/      unit & adversarial tests
 - docs/       decisions.md, labeling_guide.md, report_template.md, final_audit.md
 
-## Safety
-Keep untrusted target repos OUTSIDE this folder. Never commit .env.
+## Measured Benchmark Summary (Author-written, small, not independent)
+Every number traces to a saved JSON artifact in `eval/`. Full CIs, three `UNSURE` views, and limitations are documented in [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
+
+- **`tune` v1 baseline** (`eval/tune_v1_baseline.json`, `n=19`, `gemini-2.5-flash`): Precision `0.5789` `[0.3628, 0.7686]`, Recall `1.0000` `[0.7412, 1.0000]`, FPR `1.0000`, FP Suppression `0.0000`, Coverage `0.3684`, UNSURE `0.6316` (12/19 hit HTTP 429 burst limits).
+- **`tune` v2.0** (`eval/tune_v2_gemini_single.json`, `n=19`, `gemini-2.5-flash`, `single`): Precision `1.0000` `[0.7412, 1.0000]`, Recall `1.0000` `[0.7412, 1.0000]`, FPR `0.0000`, FP Suppression `1.0000` `[0.6756, 1.0000]`, Coverage `1.0000`, UNSURE `0.0000`, Latency med/p95 `1589.05` / `8063.01` ms (`OK: 19`).
+- **`final` v2.0 run once** (`eval/final_once.json`, `n=5`, `gemini-2.5-flash`, `single`): Precision `1.0000` `[0.2065, 1.0000]`, Recall `1.0000` `[0.2065, 1.0000]`, FPR `0.0000`, FP Suppression `1.0000` `[0.5101, 1.0000]`, Coverage `1.0000`, UNSURE `0.0000`, Latency med/p95 `1610.60` / `6436.72` ms (`OK: 5`).
+- **Prompt-injection eval** (`eval/injection_eval.json`, `n=6`): `6/6` passed (`100.0%`).
+
+## Safety & Privacy
+Keep untrusted target repos OUTSIDE this folder. Never commit `.env`. The local Studio binds strictly to `127.0.0.1`, keeps API keys server-side only, blocks SSRF/DNS-rebinding and zip-slip/symlinks, requires `VG_WEBHOOK_SECRET` for outbound webhooks, and applies per-IP rate limiting. Code submitted for AI triage is sent to the configured model provider. Exports are informational only — **not a compliance certification**.
