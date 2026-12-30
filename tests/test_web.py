@@ -1,6 +1,7 @@
+from pathlib import Path
 import unittest
 
-from vulnguard.web import _get_status, analyze_snippet
+from vulnguard.web import _get_status, _resolve_client_ip, analyze_snippet
 
 
 class TestWebPlayground(unittest.TestCase):
@@ -9,6 +10,15 @@ class TestWebPlayground(unittest.TestCase):
         self.assertIn("api_key_configured", st)
         self.assertNotIn("api_key", st)
         self.assertNotIn("LLM_API_KEY", str(st))
+
+    def test_proxy_ip_resolution_and_render_blueprint(self):
+        self.assertEqual(_resolve_client_ip("10.0.0.1", "203.0.113.5, 10.0.0.1", trust_proxy=False), "10.0.0.1")
+        self.assertEqual(_resolve_client_ip("10.0.0.1", "203.0.113.5, 10.0.0.1", trust_proxy=True), "203.0.113.5")
+        bp = Path("render.yaml").read_text(encoding="utf-8")
+        self.assertIn("healthCheckPath: /healthz", bp)
+        self.assertIn("--host 0.0.0.0 --port $PORT", bp)
+        self.assertIn("VG_TRUST_PROXY", bp)
+        self.assertNotIn("AQ.Ab8", bp)
 
     def test_analyze_snippet_sqli_mock(self):
         code = (

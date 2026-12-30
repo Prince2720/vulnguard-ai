@@ -279,6 +279,17 @@ python -m vulnguard.web --host 127.0.0.1 --port 8080
 
 Open **http://127.0.0.1:8080** in your browser.
 
+### Deploy on Render (Blueprint)
+
+This repo includes a zero-dependency [`render.yaml`](render.yaml) Blueprint (keeps local default strictly `127.0.0.1:8080`):
+
+1. Push to GitHub and open [render.com](https://render.com) → **New +** → **Blueprint**.
+2. Select `Prince2720/vulnguard-ai` (`main` branch).
+3. Render automatically runs `python -m vulnguard.web --host 0.0.0.0 --port $PORT` with health check `/healthz` and `VG_TRUST_PROXY=1`.
+4. By default it deploys safely in `mock` (offline demo) mode. To enable live AI, set `LLM_PROVIDER=gemini` and your rotated `LLM_API_KEY` in the Render Dashboard (**never commit `.env`**).
+
+> **Render notes:** Free-tier storage is ephemeral (SQLite history resets on sleep/redeploy). If you enable a live Gemini key on a public URL, anyone with the link can consume your API quota.
+
 ---
 
 ## Running the CLI Pipeline & Evaluations

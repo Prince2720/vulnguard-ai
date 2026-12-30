@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -2660,12 +2661,23 @@ def _add_security_headers(handler: BaseHTTPRequestHandler) -> None:
     )
 
 
+def _resolve_client_ip(remote_ip: str, forwarded_for: str = "", trust_proxy: bool = False) -> str:
+    """Return client IP; honor X-Forwarded-For only when VG_TRUST_PROXY=1."""
+    if trust_proxy and forwarded_for:
+        first = forwarded_for.split(",", 1)[0].strip()
+        if first:
+            return first
+    return remote_ip or "unknown"
+
+
 class PlaygroundHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
     def _client_ip(self) -> str:
-        return self.client_address[0] if self.client_address else "unknown"
+        remote = self.client_address[0] if self.client_address else "unknown"
+        trust = os.environ.get("VG_TRUST_PROXY", "").strip().lower() in {"1", "true", "yes"}
+        return _resolve_client_ip(remote, self.headers.get("X-Forwarded-For", ""), trust_proxy=trust)
 
     def _send_json(self, code: int, body: Dict[str, Any]) -> None:
         raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -2700,6 +2712,8 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
+        if path == "/healthz":
+            self._send_json(200, {"ok": True}); return
         if path == "/api/status":
             self._send_json(200, _get_status()); return
         if path == "/api/github-action":
@@ -2833,9 +2847,10 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    default_port = int(os.environ.get("PORT", "8080"))
     p = argparse.ArgumentParser(prog="python -m vulnguard.web", description="Launch local VulnGuard-AI studio.")
     p.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
-    p.add_argument("--port", type=int, default=8080, help="Port (default: 8080)")
+    p.add_argument("--port", type=int, default=default_port, help="Port (default: $PORT or 8080)")
     args = p.parse_args(argv)
     server = ThreadingHTTPServer((args.host, args.port), PlaygroundHandler)
     print(f"VulnGuard-AI Security Review Studio running at http://{args.host}:{args.port}", flush=True)
