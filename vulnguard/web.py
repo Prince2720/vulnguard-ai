@@ -2701,6 +2701,21 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             raise ValueError("Expected JSON object.")
         return data
 
+    def do_HEAD(self) -> None:
+        path = self.path.split("?", 1)[0]
+        if path in {"/", "/healthz", "/api/status"}:
+            self.send_response(200)
+            ctype = "text/html; charset=utf-8" if path == "/" else "application/json; charset=utf-8"
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", "0")
+            _add_security_headers(self)
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        _add_security_headers(self)
+        self.end_headers()
+
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
         if path == "/":

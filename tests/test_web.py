@@ -20,6 +20,31 @@ class TestWebPlayground(unittest.TestCase):
         self.assertIn("VG_TRUST_PROXY", bp)
         self.assertNotIn("AQ.Ab8", bp)
 
+    def test_head_healthz_returns_200(self):
+        from vulnguard.web import PlaygroundHandler
+
+        class DummyHandler(PlaygroundHandler):
+            def __init__(self, path: str) -> None:
+                self.path = path
+                self.status = None
+                self.sent_headers = []
+
+            def send_response(self, code: int, message=None) -> None:
+                self.status = code
+
+            def send_header(self, key: str, value: str) -> None:
+                self.sent_headers.append((key, value))
+
+            def end_headers(self) -> None:
+                pass
+
+        h_ok = DummyHandler("/healthz")
+        h_ok.do_HEAD()
+        self.assertEqual(h_ok.status, 200)
+        h_404 = DummyHandler("/nope")
+        h_404.do_HEAD()
+        self.assertEqual(h_404.status, 404)
+
     def test_analyze_snippet_sqli_mock(self):
         code = (
             "from flask import request\n"

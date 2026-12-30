@@ -288,7 +288,7 @@ This repo includes a zero-dependency [`render.yaml`](render.yaml) Blueprint (kee
 3. Render automatically runs `python -m vulnguard.web --host 0.0.0.0 --port $PORT` with health check `/healthz` and `VG_TRUST_PROXY=1`.
 4. By default it deploys safely in `mock` (offline demo) mode. To enable live AI, set `LLM_PROVIDER=gemini` and your rotated `LLM_API_KEY` in the Render Dashboard (**never commit `.env`**).
 
-> **Render notes:** Free-tier storage is ephemeral (SQLite history resets on sleep/redeploy). If you enable a live Gemini key on a public URL, anyone with the link can consume your API quota.
+> **Render notes:** Free-tier storage is ephemeral (SQLite history resets on sleep/redeploy). Free web services sleep after 15 minutes of inactivity — `/healthz` supports both `GET` and `HEAD` requests so standard uptime monitors (such as UptimeRobot) can check availability and alert on downtime, or upgrade to Render Starter for guaranteed always-on hosting. If you enable a live Gemini key on a public URL, anyone with the link can consume your API quota.
 
 ---
 
