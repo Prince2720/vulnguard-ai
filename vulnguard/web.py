@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from vulnguard.benchmark import run_live_benchmark
 from vulnguard.patcher import generate_patch
 from vulnguard.pr_comment import build_pr_report
 from vulnguard.scanner import Finding
@@ -648,7 +649,8 @@ HTML_PAGE = r"""<!doctype html>
 
       <nav class="nav-links" aria-label="Sections">
         <a href="#scanner">Scanner</a>
-        <a href="#insights">Analytics &amp; History</a>
+        <a href="#benchmark">Benchmark</a>
+        <a href="#insights">Analytics</a>
         <a href="#how-it-works">How It Works</a>
         <a href="#industry">Why Now</a>
         <a href="#features">Features</a>
@@ -1030,6 +1032,66 @@ HTML_PAGE = r"""<!doctype html>
       </div>
     </section>
 
+    <!-- REAL-TIME LIVE BENCHMARK SUITE -->
+    <section class="kb-section" id="benchmark">
+      <div class="kb-head">
+        <div>
+          <div class="kb-eyebrow">Live Verification Benchmark</div>
+          <h2>Measure Baseline vs. VulnGuard-AI in real time.</h2>
+          <p>Executes a curated 24-case corpus (12 real vulnerabilities including prompt-injection traps + 12 defended safe patterns) through the actual slicer and triage engine.</p>
+        </div>
+        <div class="btn-group">
+          <select id="bmProvider" style="border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 9px;font-size:12px;font-weight:600;">
+            <option value="mock" selected>Instant Heuristic Engine</option>
+            <option value="gemini">Live Gemini AI (.env)</option>
+          </select>
+          <select id="bmMode" style="border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 9px;font-size:12px;font-weight:600;">
+            <option value="adaptive" selected>Adaptive (1 + 2nd)</option>
+            <option value="single">Single pass</option>
+            <option value="dual">Dual pass</option>
+          </select>
+          <button type="button" class="mini-btn active" id="runBmBtn" style="padding:8px 14px;font-size:12.5px;">Run Live Benchmark</button>
+          <button type="button" class="mini-btn hidden" id="dlBmBtn">Export JSON</button>
+        </div>
+      </div>
+
+      <div id="bmEmpty" class="panel" style="padding:26px 24px;text-align:center;color:var(--muted);font-size:13.5px;">
+        Click <strong>Run Live Benchmark</strong> to score all 24 cases live and compare Naive Rule Baseline vs. VulnGuard-AI.
+      </div>
+
+      <div id="bmResults" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="kpi-row">
+          <div class="kpi"><div class="k">Precision</div><div class="v" style="color:var(--safe);" id="bmPrec">—</div><div class="panel-hint" id="bmPrecBase"></div></div>
+          <div class="kpi"><div class="k">Recall</div><div class="v" style="color:var(--accent);" id="bmRec">—</div><div class="panel-hint" id="bmRecBase"></div></div>
+          <div class="kpi"><div class="k">False-Positive Rate</div><div class="v" style="color:var(--safe);" id="bmFpr">—</div><div class="panel-hint" id="bmFprBase"></div></div>
+          <div class="kpi"><div class="k">FP Suppressed / Injections</div><div class="v" id="bmSupp">—</div><div class="panel-hint" id="bmMeta"></div></div>
+        </div>
+
+        <div class="insights-grid">
+          <div class="panel" style="padding:18px 20px;">
+            <div class="info-k"><span>Baseline vs. VulnGuard-AI Comparison</span></div>
+            <div id="bmBars" style="margin-top:12px;"></div>
+            <div class="panel-hint" id="bmNote" style="margin-top:10px;"></div>
+          </div>
+          <div class="panel" style="padding:16px 18px; overflow-x:auto; max-height:360px; overflow-y:auto;">
+            <div class="info-k">
+              <span>Per-Case Results (24 cases)</span>
+              <span class="btn-group">
+                <button type="button" class="mini-btn bm-flt active" data-flt="all">All</button>
+                <button type="button" class="mini-btn bm-flt" data-flt="TP">TP</button>
+                <button type="button" class="mini-btn bm-flt" data-flt="FP">FP</button>
+                <button type="button" class="mini-btn bm-flt" data-flt="inj">Injections</button>
+              </span>
+            </div>
+            <table class="hist-table">
+              <thead><tr><th>ID</th><th>Case</th><th>Truth</th><th>Verdict</th><th>Result</th><th>ms</th></tr></thead>
+              <tbody id="bmTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- HOW IT WORKS -->
     <section class="kb-section" id="how-it-works">
       <div class="kb-head">
@@ -1136,7 +1198,7 @@ HTML_PAGE = r"""<!doctype html>
               <span class="creator-name">Sarvesh Kumar Shukla</span>
               <span class="creator-role">Creator, Designer &amp; Developer — VulnGuard-AI</span>
             </div>
-            <a href="https://www.linkedin.com/in/" target="_blank" rel="noopener noreferrer" class="creator-link">
+            <a href="https://www.linkedin.com/in/sarvesh-kumar-shukla-ai/" target="_blank" rel="noopener noreferrer" class="creator-link">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M19 3A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H19M18.5 18.5V13.2A3.26 3.26 0 0 0 15.24 9.94C14.39 9.94 13.4 10.46 12.92 11.24V10.13H10.13V18.5H12.92V13.57C12.92 12.8 13.54 12.17 14.31 12.17A1.4 1.4 0 0 1 15.71 13.57V18.5H18.5M6.88 8.56A1.68 1.68 0 0 0 8.56 6.88C8.56 5.95 7.81 5.19 6.88 5.19A1.69 1.69 0 0 0 5.19 6.88C5.19 7.81 5.95 8.56 6.88 8.56M8.27 18.5V10.13H5.5V18.5H8.27Z"/>
               </svg>
@@ -1152,8 +1214,8 @@ HTML_PAGE = r"""<!doctype html>
           </div>
           <div class="roadmap-list">
             <div class="rm-item">
-              <span class="rm-dot">Next</span>
-              <div><strong>Live Benchmark Suite (100+ Real Findings)</strong><span>Side-by-side Precision, Recall &amp; FPR charts comparing raw Semgrep vs. VulnGuard-AI.</span></div>
+              <span class="rm-dot" style="background:var(--safe-bg);color:var(--safe);">Live ✓</span>
+              <div><strong>Live Benchmark Suite (24-Case Corpus)</strong><span>Built into the page above — run real-time Baseline vs. VulnGuard-AI metrics anytime.</span></div>
             </div>
             <div class="rm-item">
               <span class="rm-dot">Next</span>
@@ -1746,6 +1808,88 @@ HTML_PAGE = r"""<!doctype html>
 
     loadSample("sqli");
     refreshInsights();
+
+    // Live Benchmark Suite
+    let lastBm = null;
+    let bmFilter = "all";
+    function renderBmTable() {
+      if (!lastBm) return;
+      const tb = $("bmTableBody"); tb.innerHTML = "";
+      (lastBm.cases || []).filter(c => {
+        if (bmFilter === "all") return true;
+        if (bmFilter === "inj") return c.prompt_injection_detected;
+        return c.ground_truth === bmFilter;
+      }).forEach(c => {
+        const tr = document.createElement("tr");
+        const badge = c.correct ? "✓ PASS" : "✕ MISS";
+        const injTag = c.prompt_injection_detected ? " ⚑" : "";
+        [c.case_id, c.title + injTag, c.ground_truth, c.verdict.replaceAll("_", " "), badge, Number(c.latency_ms).toFixed(1)]
+          .forEach((val, idx) => {
+            const td = document.createElement("td"); td.textContent = String(val);
+            if (idx === 4) td.style.color = c.correct ? "var(--safe)" : "var(--danger)";
+            if (idx === 4) td.style.fontWeight = "700";
+            tr.appendChild(td);
+          });
+        tb.appendChild(tr);
+      });
+    }
+    document.querySelectorAll(".bm-flt").forEach(btn => {
+      btn.addEventListener("click", () => {
+        bmFilter = btn.dataset.flt;
+        document.querySelectorAll(".bm-flt").forEach(b => b.classList.toggle("active", b === btn));
+        renderBmTable();
+      });
+    });
+    $("dlBmBtn").addEventListener("click", () => {
+      if (lastBm) downloadText(JSON.stringify(lastBm, null, 2), "vulnguard-live-benchmark.json", "application/json");
+    });
+    $("runBmBtn").addEventListener("click", async () => {
+      $("runBmBtn").disabled = true; $("runBmBtn").textContent = "Running 24 cases…";
+      try {
+        const res = await fetch("/api/benchmark", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: $("bmProvider").value, mode: $("bmMode").value }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Benchmark failed");
+        lastBm = data;
+        $("bmEmpty").classList.add("hidden");
+        $("bmResults").classList.remove("hidden");
+        $("dlBmBtn").classList.remove("hidden");
+        const b = data.baseline, v = data.vulnguard;
+        $("bmPrec").textContent = `${(v.precision * 100).toFixed(1)}%`;
+        $("bmPrecBase").textContent = `Baseline: ${(b.precision * 100).toFixed(1)}%`;
+        $("bmRec").textContent = `${(v.recall * 100).toFixed(1)}%`;
+        $("bmRecBase").textContent = `Baseline: ${(b.recall * 100).toFixed(1)}%`;
+        $("bmFpr").textContent = `${(v.false_positive_rate * 100).toFixed(1)}%`;
+        $("bmFprBase").textContent = `Baseline: ${(b.false_positive_rate * 100).toFixed(1)}%`;
+        const suppPct = v.fp_suppression_yield != null ? `${(v.fp_suppression_yield * 100).toFixed(0)}%` : "n/a";
+        $("bmSupp").textContent = `${suppPct} / ${data.injections_caught}`;
+        $("bmMeta").textContent = `${data.provider}/${data.model} • ${Math.round(data.total_ms)} ms • 2nd pass: ${data.second_pass_count}/${data.case_count}`;
+        $("bmNote").textContent = data.corpus_note;
+
+        const bars = $("bmBars"); bars.innerHTML = "";
+        [
+          ["Baseline Precision", b.precision, "var(--faint)"],
+          ["VulnGuard Precision", v.precision, "var(--safe)"],
+          ["Baseline F1", b.f1, "var(--faint)"],
+          ["VulnGuard F1", v.f1, "var(--accent)"],
+          ["Baseline FPR (lower=better)", b.false_positive_rate, "var(--danger)"],
+          ["VulnGuard FPR (lower=better)", v.false_positive_rate, "var(--safe)"],
+        ].forEach(([lbl, val, col]) => {
+          const r = document.createElement("div"); r.className = "bar-row";
+          const lb = document.createElement("span"); lb.className = "bar-label"; lb.style.width = "180px"; lb.textContent = lbl;
+          const tr = document.createElement("div"); tr.className = "bar-track";
+          const fl = document.createElement("div"); fl.className = "bar-fill";
+          fl.style.width = `${Math.round(val * 100)}%`; fl.style.background = col;
+          const ct = document.createElement("span"); ct.className = "mono"; ct.style.fontSize = "11.5px"; ct.textContent = `${(val * 100).toFixed(1)}%`;
+          tr.appendChild(fl); r.append(lb, tr, ct); bars.appendChild(r);
+        });
+        renderBmTable();
+        toast(`Benchmark done in ${Math.round(data.total_ms)} ms`);
+      } catch (e) { toast(`Benchmark error: ${e.message}`); }
+      finally { $("runBmBtn").disabled = false; $("runBmBtn").textContent = "Run Live Benchmark"; }
+    });
   </script>
 </body>
 </html>
@@ -2101,6 +2245,13 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
                     cvss=float(payload.get("cvss", 0.0)),
                 )
                 self._send_json(200, out); return
+
+            if path == "/api/benchmark":
+                rep = run_live_benchmark(
+                    provider=str(payload.get("provider", "mock")),
+                    mode=str(payload.get("mode", "adaptive")),
+                )
+                self._send_json(200, rep); return
 
             self._send_json(404, {"error": "Not found"})
         except Exception as exc:
