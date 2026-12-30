@@ -25,6 +25,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -134,7 +135,9 @@ _GENERIC_RULES: Tuple[Tuple[str, str, str, re.Pattern[str]], ...] = (
 )
 
 # Shared default SQLite store for the live studio server.
-HISTORY_STORE = HistoryStore("data/studio_history.db")
+DB_PATH = os.environ.get("DB_PATH", "data/studio_history.db")
+os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+HISTORY_STORE = HistoryStore(DB_PATH)
 
 HTML_PAGE = r"""<!doctype html>
 <html lang="en" data-theme="paper">
@@ -2661,6 +2664,48 @@ def _add_security_headers(handler: BaseHTTPRequestHandler) -> None:
     )
 
 
+SOCKET_TIMEOUT_SEC = 30.0
+KEEP_ALIVE_INTERVAL_SEC = 600
+_KEEP_ALIVE_LOCK = threading.Lock()
+_KEEP_ALIVE_STARTED = False
+
+
+def _default_bind_host_port() -> Tuple[str, int]:
+    """Bind to 0.0.0.0:$PORT when PORT env var is set; otherwise 127.0.0.1:8080."""
+    raw_port = os.environ.get("PORT", "").strip()
+    if raw_port:
+        return "0.0.0.0", int(raw_port)
+    return "127.0.0.1", 8080
+
+
+def start_keep_alive(interval_sec: float = KEEP_ALIVE_INTERVAL_SEC) -> bool:
+    """If RENDER_EXTERNAL_URL is set, start one daemon thread pinging {url}/health."""
+    global _KEEP_ALIVE_STARTED
+    ext_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if not ext_url:
+        return False
+    with _KEEP_ALIVE_LOCK:
+        if _KEEP_ALIVE_STARTED:
+            return False
+        _KEEP_ALIVE_STARTED = True
+
+    target = f"{ext_url}/health"
+
+    def _loop() -> None:
+        while True:
+            time.sleep(interval_sec)
+            try:
+                req = urllib.request.Request(target, headers={"User-Agent": "VulnGuard-KeepAlive/1.0"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read(16)
+            except Exception:
+                pass
+
+    t = threading.Thread(target=_loop, name="vulnguard-keep-alive", daemon=True)
+    t.start()
+    return True
+
+
 def _resolve_client_ip(remote_ip: str, forwarded_for: str = "", trust_proxy: bool = False) -> str:
     """Return client IP; honor X-Forwarded-For only when VG_TRUST_PROXY=1."""
     if trust_proxy and forwarded_for:
@@ -2671,13 +2716,26 @@ def _resolve_client_ip(remote_ip: str, forwarded_for: str = "", trust_proxy: boo
 
 
 class PlaygroundHandler(BaseHTTPRequestHandler):
+    timeout = SOCKET_TIMEOUT_SEC
+
     def log_message(self, format: str, *args: Any) -> None:
+        # Exclude health probes and never print secrets/headers to logs.
         return
 
     def _client_ip(self) -> str:
         remote = self.client_address[0] if self.client_address else "unknown"
         trust = os.environ.get("VG_TRUST_PROXY", "").strip().lower() in {"1", "true", "yes"}
         return _resolve_client_ip(remote, self.headers.get("X-Forwarded-For", ""), trust_proxy=trust)
+
+    def _send_health_ok(self, head_only: bool = False) -> None:
+        body = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", "0" if head_only else str(len(body)))
+        _add_security_headers(self)
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(body)
 
     def _send_json(self, code: int, body: Dict[str, Any]) -> None:
         raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -2703,6 +2761,10 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:
         path = self.path.split("?", 1)[0]
+        # Handled before any auth or rate limiting; no DB or model calls.
+        if path == "/health":
+            self._send_health_ok(head_only=True)
+            return
         if path in {"/", "/healthz", "/api/status"}:
             self.send_response(200)
             ctype = "text/html; charset=utf-8" if path == "/" else "application/json; charset=utf-8"
@@ -2718,6 +2780,10 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
+        # Handled before any auth or rate limiting; no DB or model calls.
+        if path == "/health":
+            self._send_health_ok(head_only=False)
+            return
         if path == "/":
             raw = HTML_PAGE.encode("utf-8")
             self.send_response(200)
@@ -2862,12 +2928,15 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    default_port = int(os.environ.get("PORT", "8080"))
+    default_host, default_port = _default_bind_host_port()
     p = argparse.ArgumentParser(prog="python -m vulnguard.web", description="Launch local VulnGuard-AI studio.")
-    p.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    p.add_argument("--host", default=default_host, help="Bind address (default: 0.0.0.0 if PORT set, else 127.0.0.1)")
     p.add_argument("--port", type=int, default=default_port, help="Port (default: $PORT or 8080)")
     args = p.parse_args(argv)
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     server = ThreadingHTTPServer((args.host, args.port), PlaygroundHandler)
+    server.daemon_threads = True
+    start_keep_alive()
     print(f"VulnGuard-AI Security Review Studio running at http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
