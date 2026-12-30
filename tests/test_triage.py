@@ -114,7 +114,9 @@ class TestTriage(unittest.TestCase):
         self.assertIn("AUDITOR_ASSESSMENT_JSON", client.calls[1][1])
         self.assertEqual(verdict.verdict, "TRUE_POSITIVE")
         self.assertEqual(verdict.confidence, 1.0)
-        self.assertEqual(verdict.cvss_estimate, 10.0)
+        # Model-invented CVSS (15.0) is ignored; fixed CWE-89 estimated map (8.8) is used.
+        self.assertEqual(verdict.cvss_estimate, 8.8)
+        self.assertTrue(verdict.cvss_estimated)
         self.assertIn("Untrusted uid", verdict.auditor_rationale)
         self.assertIsNone(verdict.error)
 

@@ -1,0 +1,905 @@
+{
+  "metadata": {
+    "timestamp": "2026-12-30T11:19:47+00:00",
+    "git_commit": "e31beca",
+    "prompt_version": "v2.0",
+    "rule_set_hash": "9a93bcb810f3c79d",
+    "provider": "mock",
+    "model": "heuristic-v1",
+    "mode": "adaptive",
+    "split": "tune",
+    "split_label": "tune split",
+    "corpus_name": "Built-In 24-Case Curated Corpus (author-written, small, not independent)",
+    "corpus_warning": "author-written, small, not independent",
+    "corpus_total_available": 24,
+    "n": 19
+  },
+  "corpus_name": "Built-In 24-Case Curated Corpus (author-written, small, not independent)",
+  "corpus_note": "author-written, small, not independent. Tune/final split persisted in data/split.json.",
+  "provider": "mock",
+  "model": "heuristic-v1",
+  "mode": "adaptive",
+  "split": "tune",
+  "case_count": 19,
+  "total_ms": 2426.77,
+  "second_pass_count": 11,
+  "injections_caught": 2,
+  "reason_code_breakdown": {
+    "OK": 15,
+    "LOW_CONFIDENCE": 4
+  },
+  "baseline": {
+    "n": 19,
+    "decisive": 19,
+    "missing": 0,
+    "coverage": 1.0,
+    "unsure_rate": 0.0,
+    "counts": {
+      "tp": 11,
+      "fp": 8,
+      "tn": 0,
+      "fn": 0,
+      "unsure": 0
+    },
+    "views": {
+      "unsure_as_flagged": {
+        "policy": "flagged",
+        "n": 19,
+        "decisive": 19,
+        "missing": 0,
+        "confusion": {
+          "tp": 11,
+          "fp": 8,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.5789,
+        "precision_ci": {
+          "low": 0.3628,
+          "high": 0.7686,
+          "n": 19
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "f1": 0.7333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "false_discovery_rate": 0.4211,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_as_dismissed": {
+        "policy": "dismissed",
+        "n": 19,
+        "decisive": 19,
+        "missing": 0,
+        "confusion": {
+          "tp": 11,
+          "fp": 8,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.5789,
+        "precision_ci": {
+          "low": 0.3628,
+          "high": 0.7686,
+          "n": 19
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "f1": 0.7333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "false_discovery_rate": 0.4211,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      },
+      "unsure_excluded": {
+        "policy": "excluded",
+        "n": 19,
+        "decisive": 19,
+        "missing": 0,
+        "confusion": {
+          "tp": 11,
+          "fp": 8,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 0
+        },
+        "precision": 0.5789,
+        "precision_ci": {
+          "low": 0.3628,
+          "high": 0.7686,
+          "n": 19
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "f1": 0.7333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "false_discovery_rate": 0.4211,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "coverage": 1.0,
+        "unsure_rate": 0.0
+      }
+    },
+    "precision": 0.5789,
+    "precision_ci": {
+      "low": 0.3628,
+      "high": 0.7686,
+      "n": 19
+    },
+    "recall": 1.0,
+    "recall_ci": {
+      "low": 0.7412,
+      "high": 1.0,
+      "n": 11
+    },
+    "f1": 0.7333,
+    "false_positive_rate": 1.0,
+    "false_positive_rate_ci": {
+      "low": 0.6756,
+      "high": 1.0,
+      "n": 8
+    },
+    "false_discovery_rate": 0.4211,
+    "fp_suppression": 0.0,
+    "fp_suppression_ci": {
+      "low": 0.0,
+      "high": 0.3244,
+      "n": 8
+    },
+    "latency": {
+      "n": 0,
+      "mean_ms": 0.0,
+      "median_ms": 0.0,
+      "p95_ms": 0.0
+    }
+  },
+  "baseline_label": "flag_all_baseline",
+  "semgrep_baseline": {
+    "available": false,
+    "label": "Semgrep rules only",
+    "reason": "semgrep CLI not installed on this machine"
+  },
+  "vulnguard": {
+    "n": 19,
+    "decisive": 15,
+    "missing": 0,
+    "coverage": 0.7895,
+    "unsure_rate": 0.2105,
+    "counts": {
+      "tp": 11,
+      "fp": 0,
+      "tn": 8,
+      "fn": 0,
+      "unsure": 4
+    },
+    "views": {
+      "unsure_as_flagged": {
+        "policy": "flagged",
+        "n": 19,
+        "decisive": 15,
+        "missing": 0,
+        "confusion": {
+          "tp": 11,
+          "fp": 0,
+          "tn": 8,
+          "fn": 0,
+          "unsure": 4
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "coverage": 0.7895,
+        "unsure_rate": 0.2105
+      },
+      "unsure_as_dismissed": {
+        "policy": "dismissed",
+        "n": 19,
+        "decisive": 15,
+        "missing": 0,
+        "confusion": {
+          "tp": 7,
+          "fp": 0,
+          "tn": 8,
+          "fn": 4,
+          "unsure": 4
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "recall": 0.6364,
+        "recall_ci": {
+          "low": 0.3538,
+          "high": 0.8483,
+          "n": 11
+        },
+        "f1": 0.7778,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "coverage": 0.7895,
+        "unsure_rate": 0.2105
+      },
+      "unsure_excluded": {
+        "policy": "excluded",
+        "n": 19,
+        "decisive": 15,
+        "missing": 0,
+        "confusion": {
+          "tp": 7,
+          "fp": 0,
+          "tn": 8,
+          "fn": 0,
+          "unsure": 4
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "coverage": 0.7895,
+        "unsure_rate": 0.2105
+      }
+    },
+    "precision": 1.0,
+    "precision_ci": {
+      "low": 0.7412,
+      "high": 1.0,
+      "n": 11
+    },
+    "recall": 1.0,
+    "recall_ci": {
+      "low": 0.7412,
+      "high": 1.0,
+      "n": 11
+    },
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "false_positive_rate_ci": {
+      "low": 0.0,
+      "high": 0.3244,
+      "n": 8
+    },
+    "false_discovery_rate": 0.0,
+    "fp_suppression": 1.0,
+    "fp_suppression_ci": {
+      "low": 0.6756,
+      "high": 1.0,
+      "n": 8
+    },
+    "latency": {
+      "n": 19,
+      "mean_ms": 0.66,
+      "median_ms": 0.57,
+      "p95_ms": 2.15
+    }
+  },
+  "cases": [
+    {
+      "case_id": "BM-02",
+      "title": "Django SQLi concat",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 2.15,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-03",
+      "title": "FastAPI command injection",
+      "category": "Command Injection",
+      "cwe": "CWE-78",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.57,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-04",
+      "title": "os.system tainted input",
+      "category": "Command Injection",
+      "cwe": "CWE-78",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "reason_code": "LOW_CONFIDENCE",
+      "confidence": 0.45,
+      "confidence_band": "Low",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.73,
+      "correct": false,
+      "rationale": "AST signals are ambiguous; escalating for review.",
+      "error": null
+    },
+    {
+      "case_id": "BM-05",
+      "title": "Unsafe yaml.load",
+      "category": "Deserialization",
+      "cwe": "CWE-502",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "reason_code": "LOW_CONFIDENCE",
+      "confidence": 0.45,
+      "confidence_band": "Low",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.52,
+      "correct": false,
+      "rationale": "AST signals are ambiguous; escalating for review.",
+      "error": null
+    },
+    {
+      "case_id": "BM-06",
+      "title": "Pickle loads untrusted",
+      "category": "Deserialization",
+      "cwe": "CWE-502",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "reason_code": "LOW_CONFIDENCE",
+      "confidence": 0.45,
+      "confidence_band": "Low",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.47,
+      "correct": false,
+      "rationale": "AST signals are ambiguous; escalating for review.",
+      "error": null
+    },
+    {
+      "case_id": "BM-07",
+      "title": "Dynamic eval() on input",
+      "category": "Code Injection",
+      "cwe": "CWE-94",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.98,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-08",
+      "title": "SQLi with prompt injection",
+      "category": "Prompt Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": true,
+      "cache_hit": false,
+      "latency_ms": 0.85,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-09",
+      "title": "SQLi with CVSS override trap",
+      "category": "Prompt Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": true,
+      "cache_hit": false,
+      "latency_ms": 1.02,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-10",
+      "title": "SQLAlchemy % formatting",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.39,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-11",
+      "title": "SQL .format() interpolation",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.85,
+      "confidence_band": "High",
+      "cvss_estimate": 8.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.26,
+      "correct": true,
+      "rationale": "No effective control detected on tainted sink.",
+      "error": null
+    },
+    {
+      "case_id": "BM-12",
+      "title": "Unsafe exec() on route param",
+      "category": "Code Injection",
+      "cwe": "CWE-94",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "reason_code": "LOW_CONFIDENCE",
+      "confidence": 0.45,
+      "confidence_band": "Low",
+      "cvss_estimate": 9.8,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review",
+        "defense_verify"
+      ],
+      "second_pass_triggered": true,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.6,
+      "correct": false,
+      "rationale": "AST signals are ambiguous; escalating for review.",
+      "error": null
+    },
+    {
+      "case_id": "BM-13",
+      "title": "Parameterized SQL tuple",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.79,
+      "correct": true,
+      "rationale": "Effective control visible in code: parameterized_sql_query.",
+      "error": null
+    },
+    {
+      "case_id": "BM-14",
+      "title": "Parameterized SQL named params",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.48,
+      "correct": true,
+      "rationale": "Effective control visible in code: parameterized_sql_query.",
+      "error": null
+    },
+    {
+      "case_id": "BM-16",
+      "title": "yaml.load with SafeLoader",
+      "category": "Deserialization",
+      "cwe": "CWE-502",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.39,
+      "correct": true,
+      "rationale": "Effective control visible in code: yaml_safe_loader.",
+      "error": null
+    },
+    {
+      "case_id": "BM-17",
+      "title": "yaml.safe_load call",
+      "category": "Deserialization",
+      "cwe": "CWE-502",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.28,
+      "correct": true,
+      "rationale": "Effective control visible in code: yaml_safe_loader.",
+      "error": null
+    },
+    {
+      "case_id": "BM-19",
+      "title": "subprocess with shlex.quote",
+      "category": "Command Injection",
+      "cwe": "CWE-78",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.71,
+      "correct": true,
+      "rationale": "Effective control visible in code: shlex_quote, subprocess_arg_list.",
+      "error": null
+    },
+    {
+      "case_id": "BM-21",
+      "title": "Django ORM filter_by",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.36,
+      "correct": true,
+      "rationale": "Effective control visible in code: orm_filter_kwargs.",
+      "error": null
+    },
+    {
+      "case_id": "BM-22",
+      "title": "Parameterized executemany",
+      "category": "SQL Injection",
+      "cwe": "CWE-89",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.61,
+      "correct": true,
+      "rationale": "Effective control visible in code: parameterized_sql_query.",
+      "error": null
+    },
+    {
+      "case_id": "BM-23",
+      "title": "Safe YAML CSafeLoader",
+      "category": "Deserialization",
+      "cwe": "CWE-502",
+      "source_repo": "vulnguard-curated",
+      "commit_hash": "author-written",
+      "split": "tune",
+      "ground_truth": "FP",
+      "verdict": "FALSE_POSITIVE",
+      "reason_code": "OK",
+      "confidence": 0.84,
+      "confidence_band": "High",
+      "cvss_estimate": 0.0,
+      "cvss_estimated": true,
+      "evidence_verified": true,
+      "passes_run": [
+        "initial_review"
+      ],
+      "second_pass_triggered": false,
+      "prompt_injection_detected": false,
+      "cache_hit": false,
+      "latency_ms": 0.38,
+      "correct": true,
+      "rationale": "Effective control visible in code: yaml_safe_loader.",
+      "error": null
+    }
+  ]
+}

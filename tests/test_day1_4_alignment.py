@@ -157,7 +157,9 @@ class TestDay1To4Alignment(unittest.TestCase):
         self.assertEqual(len(c2.prompts), 2)
         self.assertTrue(v2.second_pass_triggered)
         self.assertEqual(v2.second_pass_reason, "low_confidence")
-        self.assertEqual(v2.verdict, "TRUE_POSITIVE")
+        # Initial FP vs verify TP disagreement MUST escalate safely to NEEDS_REVIEW.
+        self.assertEqual(v2.verdict, "NEEDS_REVIEW")
+        self.assertEqual(v2.reason_code, "SECOND_REVIEW_DISAGREED")
 
         # Case 3: High-severity TRUE_POSITIVE -> escalates to 2nd pass!
         high_slice = dict(base_slice, severity="ERROR")

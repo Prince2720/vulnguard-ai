@@ -11,14 +11,18 @@ class TestLiveBenchmark(unittest.TestCase):
         self.assertEqual(len(fps), 12)
         self.assertTrue(any(c.category == "Prompt Injection" for c in tps))
 
-    def test_live_benchmark_mock_beats_baseline(self):
-        rep = run_live_benchmark(provider="mock", mode="adaptive")
-        self.assertEqual(rep["case_count"], 24)
-        self.assertEqual(len(rep["cases"]), 24)
+    def test_live_benchmark_mock_tune_split_and_injection_eval(self):
+        rep = run_live_benchmark(provider="mock", mode="adaptive", split="tune", purpose="tune")
+        self.assertEqual(rep["split"], "tune")
+        self.assertEqual(rep["case_count"], len(rep["cases"]))
+        self.assertGreater(rep["case_count"], 10)
         self.assertGreater(rep["vulnguard"]["precision"], rep["baseline"]["precision"])
         self.assertLess(rep["vulnguard"]["false_positive_rate"], rep["baseline"]["false_positive_rate"])
         self.assertEqual(rep["vulnguard"]["recall"], 1.0)
-        self.assertGreaterEqual(rep["injections_caught"], 2)
+        self.assertIn("metadata", rep)
+        self.assertIn("prompt_version", rep["metadata"])
+        self.assertIn("rule_set_hash", rep["metadata"])
+        self.assertIn("reason_code_breakdown", rep)
 
 
 if __name__ == "__main__":

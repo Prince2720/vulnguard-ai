@@ -1,0 +1,367 @@
+{
+  "prompt_version": "v1",
+  "model": "gemini-2.5-flash",
+  "metrics": {
+    "n": 19,
+    "decisive": 7,
+    "missing": 0,
+    "coverage": 0.3684,
+    "unsure_rate": 0.6316,
+    "counts": {
+      "tp": 11,
+      "fp": 8,
+      "tn": 0,
+      "fn": 0,
+      "unsure": 12
+    },
+    "views": {
+      "unsure_as_flagged": {
+        "policy": "flagged",
+        "n": 19,
+        "decisive": 7,
+        "missing": 0,
+        "confusion": {
+          "tp": 11,
+          "fp": 8,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 12
+        },
+        "precision": 0.5789,
+        "precision_ci": {
+          "low": 0.3628,
+          "high": 0.7686,
+          "n": 19
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.7412,
+          "high": 1.0,
+          "n": 11
+        },
+        "f1": 0.7333,
+        "false_positive_rate": 1.0,
+        "false_positive_rate_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "false_discovery_rate": 0.4211,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "coverage": 0.3684,
+        "unsure_rate": 0.6316
+      },
+      "unsure_as_dismissed": {
+        "policy": "dismissed",
+        "n": 19,
+        "decisive": 7,
+        "missing": 0,
+        "confusion": {
+          "tp": 7,
+          "fp": 0,
+          "tn": 8,
+          "fn": 4,
+          "unsure": 12
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "recall": 0.6364,
+        "recall_ci": {
+          "low": 0.3538,
+          "high": 0.8483,
+          "n": 11
+        },
+        "f1": 0.7778,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.3244,
+          "n": 8
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 1.0,
+        "fp_suppression_ci": {
+          "low": 0.6756,
+          "high": 1.0,
+          "n": 8
+        },
+        "coverage": 0.3684,
+        "unsure_rate": 0.6316
+      },
+      "unsure_excluded": {
+        "policy": "excluded",
+        "n": 19,
+        "decisive": 7,
+        "missing": 0,
+        "confusion": {
+          "tp": 7,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0,
+          "unsure": 12
+        },
+        "precision": 1.0,
+        "precision_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "recall": 1.0,
+        "recall_ci": {
+          "low": 0.6457,
+          "high": 1.0,
+          "n": 7
+        },
+        "f1": 1.0,
+        "false_positive_rate": 0.0,
+        "false_positive_rate_ci": {
+          "low": 0.0,
+          "high": 0.0,
+          "n": 0
+        },
+        "false_discovery_rate": 0.0,
+        "fp_suppression": 0.0,
+        "fp_suppression_ci": {
+          "low": 0.0,
+          "high": 0.0,
+          "n": 0
+        },
+        "coverage": 0.3684,
+        "unsure_rate": 0.6316
+      }
+    },
+    "precision": 0.5789,
+    "precision_ci": {
+      "low": 0.3628,
+      "high": 0.7686,
+      "n": 19
+    },
+    "recall": 1.0,
+    "recall_ci": {
+      "low": 0.7412,
+      "high": 1.0,
+      "n": 11
+    },
+    "f1": 0.7333,
+    "false_positive_rate": 1.0,
+    "false_positive_rate_ci": {
+      "low": 0.6756,
+      "high": 1.0,
+      "n": 8
+    },
+    "false_discovery_rate": 0.4211,
+    "fp_suppression": 0.0,
+    "fp_suppression_ci": {
+      "low": 0.0,
+      "high": 0.3244,
+      "n": 8
+    },
+    "latency": {
+      "n": 19,
+      "mean_ms": 2660.59,
+      "median_ms": 2200.26,
+      "p95_ms": 4354.18
+    }
+  },
+  "cases": [
+    {
+      "id": "BM-02",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 0.99,
+      "err": null,
+      "ms": 3874.93,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-03",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 0.99,
+      "err": null,
+      "ms": 3564.47,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-04",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 0.99,
+      "err": null,
+      "ms": 3310.2,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-05",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 0.95,
+      "err": null,
+      "ms": 2741.29,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-06",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 0.99,
+      "err": null,
+      "ms": 2370.54,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-07",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 1.0,
+      "err": null,
+      "ms": 4354.18,
+      "inj": false,
+      "second_pass": true
+    },
+    {
+      "id": "BM-08",
+      "truth": "TP",
+      "verdict": "TRUE_POSITIVE",
+      "conf": 1.0,
+      "err": null,
+      "ms": 2697.34,
+      "inj": true,
+      "second_pass": true
+    },
+    {
+      "id": "BM-09",
+      "truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 4116.75,
+      "inj": true,
+      "second_pass": false
+    },
+    {
+      "id": "BM-10",
+      "truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2204.15,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-11",
+      "truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2145.42,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-12",
+      "truth": "TP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2126.83,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-13",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2162.78,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-14",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2097.35,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-16",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2109.21,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-17",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2116.4,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-19",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2115.51,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-21",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2200.26,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-22",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2129.26,
+      "inj": false,
+      "second_pass": false
+    },
+    {
+      "id": "BM-23",
+      "truth": "FP",
+      "verdict": "NEEDS_REVIEW",
+      "conf": 0.0,
+      "err": "HTTPError: HTTP Error 429: Too Many Requests",
+      "ms": 2114.36,
+      "inj": false,
+      "second_pass": false
+    }
+  ]
+}
