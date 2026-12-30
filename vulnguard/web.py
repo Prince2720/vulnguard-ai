@@ -22,17 +22,22 @@ import json
 import re
 import subprocess
 import tempfile
+import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 
 from vulnguard.benchmark import run_live_benchmark
+from vulnguard.corpus import CURATED_WARNING
+from vulnguard.metrics import estimated_cvss_for_cwe
 from vulnguard.patcher import generate_patch
 from vulnguard.pr_comment import build_pr_report
 from vulnguard.scanner import Finding
 from vulnguard.slicer import RepoSlicer, estimate_tokens
 from vulnguard.studio_features import (
+    COMPLIANCE_DISCLAIMER,
     GITHUB_ACTION_YAML,
     HistoryStore,
     build_export_bundle,
@@ -40,6 +45,7 @@ from vulnguard.studio_features import (
     fetch_github_target,
     get_compliance_info,
     get_header_snippets,
+    is_webhook_enabled,
     scan_dependency_texts,
     send_webhook_alert,
 )
@@ -47,6 +53,43 @@ from vulnguard.triage import build_llm_client, triage_slice
 from vulnguard.url_audit import audit_url
 
 MAX_BODY_BYTES = 8 * 1024 * 1024  # Allows base64-encoded 5 MB ZIP uploads
+EVAL_DIR = Path("eval")
+
+SECOND_PASS_LABELS: Dict[str, str] = {
+    "high_severity_tp": "High-impact risk triggered a second independent check",
+    "low_confidence": "Low initial confidence triggered a second check",
+    "uncertain_verdict": "Uncertain first pass triggered a second check",
+    "prompt_injection": "Suspicious instructions in code triggered a safety review",
+    "dual_mode": "Thorough two-pass review requested",
+    "disagreement": "Two review passes disagreed — escalated to human review",
+    "evidence_not_found": "Quoted evidence could not be verified in non-comment code",
+}
+
+
+class RateLimiter:
+    """Thread-safe per-IP sliding-window rate limiter."""
+
+    def __init__(self, max_requests: int = 30, window_sec: float = 60.0) -> None:
+        self.max_requests = max_requests
+        self.window_sec = window_sec
+        self._lock = threading.Lock()
+        self._buckets: Dict[str, Deque[float]] = {}
+
+    def allow(self, client_ip: str, now: Optional[float] = None) -> bool:
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - self.window_sec
+        with self._lock:
+            dq = self._buckets.setdefault(client_ip, deque())
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= self.max_requests:
+                return False
+            dq.append(ts)
+            return True
+
+
+RATE_LIMITER = RateLimiter(max_requests=40, window_sec=60.0)
+SCAN_RATE_LIMITER = RateLimiter(max_requests=15, window_sec=60.0)
 
 LANG_EXT: Dict[str, str] = {
     "python": ".py",
@@ -691,7 +734,7 @@ HTML_PAGE = r"""<!doctype html>
         </div>
         <div>
           <span class="brand-wordmark">VulnGuard<span class="brand-ai-pill">AI</span></span>
-          <span class="brand-tagline">Verify fast. Fix safely. Ship without noise.</span>
+          <span class="brand-tagline">Static checks + AI triage. Every metric measured.</span>
         </div>
       </a>
 
@@ -814,7 +857,9 @@ HTML_PAGE = r"""<!doctype html>
               <label class="check-row"><input id="genPatch" type="checkbox" checked> Draft minimal fix when a real risk is confirmed</label>
             </details>
 
+            <div class="panel-hint" id="codeScopeLabel">Local Python AST slicer + AI triage (no Semgrep CLI rules in Studio)</div>
             <button type="button" class="cta-btn" id="runCodeBtn"><span id="runCodeLabel">Check My Code</span></button>
+            <div class="panel-hint" style="font-size:11.2px;">Privacy notice: Code submitted for AI review is sent to the configured model provider.</div>
           </div>
 
           <!-- TAB 2: WEBSITE URL -->
@@ -831,7 +876,7 @@ HTML_PAGE = r"""<!doctype html>
                 <button type="button" class="mini-btn" data-url="https://python.org">python.org</button>
               </div>
               <div class="url-note">
-                <strong>Passive audit:</strong> HTTPS/TLS, HSTS, CSP, clickjacking, MIME, CORS, cookie flags, version leakage, mixed content, and insecure forms. Blocks local/private IPs (SSRF guard).
+                <strong>Passive check only:</strong> HTTPS/TLS, HSTS, CSP, clickjacking, MIME, CORS, cookie flags, version leakage, mixed content, and insecure forms. Blocks local/private IPs &amp; DNS rebinding. No scanner rules or AI triage run on URLs.
               </div>
             </div>
             <button type="button" class="cta-btn" id="runUrlBtn"><span id="runUrlLabel">Audit Website URL</span></button>
@@ -845,6 +890,7 @@ HTML_PAGE = r"""<!doctype html>
               <p>Supports .py, .sql, .js, .ts, .php, .java, .go, requirements.txt, pyproject.toml, or .zip (max 5 MB).</p>
               <input type="file" id="fileInput" class="hidden" accept=".py,.sql,.js,.ts,.jsx,.tsx,.php,.java,.go,.txt,.toml,.zip">
             </div>
+            <div class="panel-hint">Scope: AI-only review / lightweight static patterns + OSV.dev SCA, no Semgrep scanner rules.</div>
             <div id="uploadChosen" class="panel-hint hidden"></div>
             <button type="button" class="cta-btn" id="runUploadBtn" disabled><span id="runUploadLabel">Scan Uploaded Target</span></button>
           </div>
@@ -857,7 +903,7 @@ HTML_PAGE = r"""<!doctype html>
                 <input id="ghInput" class="url-input" placeholder="https://github.com/owner/repo" value="https://github.com/Prince2720/vulnguard-ai">
               </div>
               <div class="url-note">
-                Reads top-level dependency manifests (<code>requirements.txt</code> / <code>pyproject.toml</code> for OSV.dev SCA) plus up to 5 code files — or a specific <code>/blob/...</code> file — with zero local cloning.
+                Reads top-level dependency manifests (<code>requirements.txt</code> / <code>pyproject.toml</code> for OSV.dev SCA) plus up to 5 code files — or a specific <code>/blob/...</code> file — with zero local cloning. Scope: AI-only review / lightweight static patterns, no Semgrep scanner rules.
               </div>
             </div>
             <button type="button" class="cta-btn" id="runGhBtn"><span id="runGhLabel">Scan GitHub Target</span></button>
@@ -905,11 +951,15 @@ HTML_PAGE = r"""<!doctype html>
               <button type="button" class="mini-btn" id="expMdBtn">Markdown</button>
               <button type="button" class="mini-btn" id="expJsonBtn">JSON</button>
               <button type="button" class="mini-btn" id="expShareBtn">Copy Share Summary</button>
-              <button type="button" class="mini-btn" id="toggleWebhookBtn">Webhook</button>
+              <button type="button" class="mini-btn hidden" id="toggleWebhookBtn">Webhook</button>
             </div>
           </div>
+          <div id="complianceDisclaimer" class="panel-hint hidden" style="font-size:11.2px;padding:6px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-border);">
+            Informational security review only — <strong>not a compliance certification</strong>.
+          </div>
           <div id="webhookBox" class="hidden" style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
-            <input id="webhookUrl" placeholder="https://hooks.slack.com/... (alerts only if CVSS ≥ 7.0)" style="flex:1; min-width:220px; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:12px; background:var(--surface); color:var(--text);">
+            <input id="webhookUrl" placeholder="https://hooks.slack.com/... (alerts only if CVSS ≥ 7.0)" style="flex:1; min-width:200px; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:12px; background:var(--surface); color:var(--text);">
+            <input id="webhookSecret" type="password" placeholder="Webhook secret (VG_WEBHOOK_SECRET)" style="width:190px; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:12px; background:var(--surface); color:var(--text);">
             <button type="button" class="mini-btn active" id="sendWebhookBtn">Send Alert</button>
           </div>
         </div>
@@ -928,24 +978,22 @@ HTML_PAGE = r"""<!doctype html>
                 <p class="vh-sub" id="vhSub"></p>
               </div>
             </div>
-            <div class="ring-wrap">
-              <svg width="64" height="64" viewBox="0 0 64 64">
-                <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(128,128,128,0.22)" stroke-width="6"/>
-                <circle id="confRing" cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="163.36" transform="rotate(-90 32 32)"/>
-                <text id="confText" x="32" y="37" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor">—</text>
-              </svg>
-              <span class="ring-label">Confidence</span>
+            <div class="ring-wrap" id="confRingWrap">
+              <div style="font-size:15px;font-weight:800;padding:8px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);" id="confBandPill">—</div>
+              <span class="ring-label" style="text-align:center;">model-reported,<br>uncalibrated</span>
             </div>
           </div>
 
-          <div class="risk-bar-card">
-            <div class="risk-head"><span><strong>Risk:</strong> <span id="riskBandLabel"></span></span><span class="mono" id="cvssLabel">0.0 / 10</span></div>
+          <div class="risk-bar-card" id="riskBarCard">
+            <div class="risk-head"><span><strong>Risk:</strong> <span id="riskBandLabel"></span></span><span class="mono" id="cvssLabel">Estimated CVSS 0.0 / 10</span></div>
             <div class="risk-track"><div class="risk-marker" id="riskMarker" style="left:0%"></div></div>
             <div class="risk-scale"><span>Safe</span><span>Low</span><span>Moderate</span><span>High</span><span>Critical</span></div>
           </div>
 
+          <div class="panel-hint" id="stageTimingRow" style="font-size:11.2px;"></div>
           <div class="check-grid" id="checkGrid"></div>
-          <div class="info-block"><div class="info-k"><span id="toneBodyLabel">Summary</span><span id="compliancePill" class="tag"></span></div><div class="info-v" id="whyBox"></div></div>
+          <div class="panel-hint" id="shieldEvalNote" style="font-size:11.2px;"></div>
+          <div class="info-block"><div class="info-k"><span id="toneBodyLabel">Summary</span><span id="compliancePill" class="tag hidden"></span></div><div class="info-v" id="whyBox"></div></div>
 
           <div class="diff-shell hidden" id="diffShell">
             <div class="diff-bar">
@@ -1084,9 +1132,9 @@ HTML_PAGE = r"""<!doctype html>
     <section class="kb-section" id="benchmark">
       <div class="kb-head">
         <div>
-          <div class="kb-eyebrow">Live Verification Benchmark</div>
-          <h2>Measure Baseline vs. VulnGuard-AI in real time.</h2>
-          <p>Executes a curated 24-case corpus (12 real vulnerabilities including prompt-injection traps + 12 defended safe patterns) through the actual slicer and triage engine.</p>
+          <div class="kb-eyebrow">Honest Accuracy Benchmark</div>
+          <h2>Saved JSON Artifacts &amp; Live Tune-Split Evaluation.</h2>
+          <p>Every metric below is loaded directly from saved <code>eval/*.json</code> runs (with Wilson 95% confidence intervals). Corpus warning: <strong>author-written, small, not independent</strong>.</p>
         </div>
         <div class="btn-group">
           <select id="bmProvider" style="border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 9px;font-size:12px;font-weight:600;">
@@ -1094,36 +1142,61 @@ HTML_PAGE = r"""<!doctype html>
             <option value="gemini">Live Gemini AI (.env)</option>
           </select>
           <select id="bmMode" style="border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 9px;font-size:12px;font-weight:600;">
-            <option value="adaptive" selected>Adaptive (1 + 2nd)</option>
-            <option value="single">Single pass</option>
+            <option value="single" selected>Single pass</option>
+            <option value="adaptive">Adaptive (1 + 2nd)</option>
             <option value="dual">Dual pass</option>
           </select>
-          <button type="button" class="mini-btn active" id="runBmBtn" style="padding:8px 14px;font-size:12.5px;">Run Live Benchmark</button>
-          <button type="button" class="mini-btn hidden" id="dlBmBtn">Export JSON</button>
+          <button type="button" class="mini-btn active" id="runBmBtn" style="padding:8px 14px;font-size:12.5px;">Run Tune Split Live</button>
+          <button type="button" class="mini-btn hidden" id="dlBmBtn">Export Active JSON</button>
         </div>
       </div>
 
-      <div id="bmEmpty" class="panel" style="padding:26px 24px;text-align:center;color:var(--muted);font-size:13.5px;">
-        Click <strong>Run Live Benchmark</strong> to score all 24 cases live and compare Naive Rule Baseline vs. VulnGuard-AI.
+      <!-- Saved tune vs final ("run once") comparison -->
+      <div id="bmArtifactsWrap" class="insights-grid" style="margin-bottom:14px;">
+        <div class="panel" style="padding:18px 20px;" id="bmTuneCard">
+          <div class="info-k"><span>Tune Split (used for iteration)</span><span class="tag" id="bmTuneTag">Loading…</span></div>
+          <div id="bmTuneBody" style="font-size:12.5px;color:var(--muted);margin-top:8px;">Loading saved tune artifact…</div>
+        </div>
+        <div class="panel" style="padding:18px 20px;" id="bmFinalCard">
+          <div class="info-k"><span>Final Split (run once — held out)</span><span class="tag" id="bmFinalTag">Not run</span></div>
+          <div id="bmFinalBody" style="font-size:12.5px;color:var(--muted);margin-top:8px;">No saved <code>eval/final_once.json</code> found yet.</div>
+        </div>
+      </div>
+
+      <div id="bmInjectionCard" class="panel" style="padding:12px 18px;margin-bottom:14px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span><strong>Prompt-Injection Eval:</strong> <span id="bmInjSummary">Loading…</span></span>
+        <span class="tag" id="bmInjMeta">eval/injection_eval.json</span>
+      </div>
+
+      <div id="bmEmpty" class="panel" style="padding:20px 24px;text-align:center;color:var(--muted);font-size:13px;">
+        Viewing saved artifacts above. Click <strong>Run Tune Split Live</strong> to re-execute the tune split interactively (never reads the held-out final split).
       </div>
 
       <div id="bmResults" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
         <div class="kpi-row">
-          <div class="kpi"><div class="k">Precision</div><div class="v" style="color:var(--safe);" id="bmPrec">—</div><div class="panel-hint" id="bmPrecBase"></div></div>
-          <div class="kpi"><div class="k">Recall</div><div class="v" style="color:var(--accent);" id="bmRec">—</div><div class="panel-hint" id="bmRecBase"></div></div>
-          <div class="kpi"><div class="k">False-Positive Rate</div><div class="v" style="color:var(--safe);" id="bmFpr">—</div><div class="panel-hint" id="bmFprBase"></div></div>
-          <div class="kpi"><div class="k">FP Suppressed / Injections</div><div class="v" id="bmSupp">—</div><div class="panel-hint" id="bmMeta"></div></div>
+          <div class="kpi"><div class="k">Precision (95% CI)</div><div class="v" style="color:var(--safe);" id="bmPrec">—</div><div class="panel-hint" id="bmPrecBase"></div></div>
+          <div class="kpi"><div class="k">Recall (95% CI)</div><div class="v" style="color:var(--accent);" id="bmRec">—</div><div class="panel-hint" id="bmRecBase"></div></div>
+          <div class="kpi"><div class="k">FPR = FP/(FP+TN)</div><div class="v" style="color:var(--safe);" id="bmFpr">—</div><div class="panel-hint" id="bmFprBase"></div></div>
+          <div class="kpi"><div class="k">FP Supp / Coverage</div><div class="v" id="bmSupp">—</div><div class="panel-hint" id="bmMeta"></div></div>
+        </div>
+
+        <div class="panel" style="padding:16px 20px;overflow-x:auto;">
+          <div class="info-k"><span>Three UNSURE Views Side by Side</span><span class="tag" id="bmConfusionTag"></span></div>
+          <table class="hist-table" style="margin-top:6px;">
+            <thead><tr><th>Policy</th><th>Precision (95% CI)</th><th>Recall (95% CI)</th><th>F1</th><th>FPR</th><th>FDR</th><th>FP Suppression</th><th>Coverage</th></tr></thead>
+            <tbody id="bmViewsBody"></tbody>
+          </table>
         </div>
 
         <div class="insights-grid">
           <div class="panel" style="padding:18px 20px;">
-            <div class="info-k"><span>Baseline vs. VulnGuard-AI Comparison</span></div>
+            <div class="info-k"><span>Reason-Code Breakdown &amp; Baselines</span></div>
             <div id="bmBars" style="margin-top:12px;"></div>
             <div class="panel-hint" id="bmNote" style="margin-top:10px;"></div>
           </div>
           <div class="panel" style="padding:16px 18px; overflow-x:auto; max-height:360px; overflow-y:auto;">
             <div class="info-k">
-              <span>Per-Case Results (24 cases)</span>
+              <span id="bmCaseHeader">Per-Case Results</span>
               <span class="btn-group">
                 <button type="button" class="mini-btn bm-flt active" data-flt="all">All</button>
                 <button type="button" class="mini-btn bm-flt" data-flt="TP">TP</button>
@@ -1132,7 +1205,7 @@ HTML_PAGE = r"""<!doctype html>
               </span>
             </div>
             <table class="hist-table">
-              <thead><tr><th>ID</th><th>Case</th><th>Truth</th><th>Verdict</th><th>Result</th><th>ms</th></tr></thead>
+              <thead><tr><th>ID</th><th>Case</th><th>Truth</th><th>Verdict</th><th>Reason</th><th>ms</th></tr></thead>
               <tbody id="bmTableBody"></tbody>
             </table>
           </div>
@@ -1167,7 +1240,7 @@ HTML_PAGE = r"""<!doctype html>
         </div>
       </div>
       <div class="pulse-grid">
-        <article class="pulse-card"><div class="pulse-stat" style="color:var(--danger);">40%–70%</div><h3>Alert Fatigue</h3><p>Legacy scanners flood PRs with false alarms until developers stop reading alerts.</p></article>
+        <article class="pulse-card"><div class="pulse-stat" style="color:var(--danger);">High noise</div><h3>Alert Fatigue</h3><p>Published AppSec surveys frequently report high false-positive rates in legacy rule scanners.</p></article>
         <article class="pulse-card"><div class="pulse-stat" style="color:var(--warn);">AI Speed</div><h3>Faster Subtle Bugs</h3><p>AI-assisted coding ships features faster — multiplying injection and access bugs if unverified.</p></article>
         <article class="pulse-card"><div class="pulse-stat" style="color:var(--accent);">Supply Chain</div><h3>CVEs &amp; Live Config</h3><p>Outdated dependencies and missing CSP/HSTS/cookie headers remain top breach vectors.</p></article>
         <article class="pulse-card"><div class="pulse-stat" style="color:var(--safe);">New Threat</div><h3>Prompt Injection</h3><p>Adversarial comments inside PRs try to trick naive AI bots into suppressing real bugs.</p></article>
@@ -1251,15 +1324,15 @@ HTML_PAGE = r"""<!doctype html>
         <div class="creator-right">
           <p><strong>Why VulnGuard-AI was built:</strong> Modern teams ship code faster than manual security reviews can keep up, yet traditional static scanners overwhelm developers with noisy false positives — while naive AI bots hallucinate issues or get fooled by prompt injections.</p>
           <p>VulnGuard-AI bridges that gap with a practical, honest security engine: deterministic static discovery, focused context slicing, adaptive dual-role AI verification, safe minimal patches, and shareable reports anyone on a team can act on immediately.</p>
-          <div style="font-size:12px; color:#93c5fd; font-weight:600; margin-top:4px;">Verify fast. Fix safely. Ship without noise.</div>
+          <div style="font-size:12px; color:#93c5fd; font-weight:600; margin-top:4px;">Static checks + AI triage. Every metric measured.</div>
         </div>
       </article>
     </section>
   </main>
 
   <footer>
-    <span><strong>VulnGuard-AI</strong> — Verify fast. Fix safely. Ship without noise. • Built by Sarvesh Kumar Shukla</span>
-    <span>Runs locally on 127.0.0.1 • Zero external CDN dependencies</span>
+    <span><strong>VulnGuard-AI</strong> — Static checks + AI triage. Every metric measured. • Built by Sarvesh Kumar Shukla</span>
+    <span>Runs locally on 127.0.0.1 • Zero external CDN dependencies • Privacy: AI triage sends submitted code to the configured model provider</span>
   </footer>
   <div class="toast" id="toast">Done</div>
 
@@ -1333,9 +1406,16 @@ HTML_PAGE = r"""<!doctype html>
     }
     function syncMeta() {
       const sel = $("language").value;
-      $("detectedLangPill").textContent = sel === "auto" ? `Auto: ${guessLang($("codeInput").value)}` : sel.toUpperCase();
+      const guessed = guessLang($("codeInput").value);
+      $("detectedLangPill").textContent = sel === "auto" ? `Auto: ${guessed}` : sel.toUpperCase();
       $("editorFileLabel").textContent = $("filename").value || "snippet";
       $("editorLineBadge").textContent = `Line ${$("line").value || 1}`;
+      const isPy = sel === "python" || (sel === "auto" && guessed === "Python");
+      if ($("codeScopeLabel")) {
+        $("codeScopeLabel").textContent = isPy
+          ? "Local Python AST slicer + AI triage (no Semgrep CLI rules in Studio)"
+          : "AI-only review, no scanner rules (lightweight regex signals only)";
+      }
     }
     function loadSample(k) {
       const s = SAMPLES[k]; if (!s) return;
@@ -1362,23 +1442,33 @@ HTML_PAGE = r"""<!doctype html>
       btn.addEventListener("click", () => {
         currentTone = btn.dataset.tone;
         document.querySelectorAll(".tone-btn").forEach(b => b.classList.toggle("active", b === btn));
+        $("complianceDisclaimer").classList.toggle("hidden", currentTone !== "compliance");
         if (currentKind === "code" && currentData) applyToneToCodeView(currentData);
       });
     });
 
     function applyToneToCodeView(data) {
       const v = data.verdict, sum = data.summary || {}, comp = data.compliance || {};
+      const hasFinding = Boolean(data.has_finding);
       if (currentTone === "executive") {
         $("toneBodyLabel").textContent = "Executive Summary";
-        $("whyBox").textContent = v.verdict === "FALSE_POSITIVE" ? (v.defense_rationale || sum.summary) : (sum.summary || v.auditor_rationale);
+        $("whyBox").textContent = sum.summary || v.defense_rationale || v.auditor_rationale || "";
       } else if (currentTone === "developer") {
         $("toneBodyLabel").textContent = "Developer Technical Analysis";
-        $("whyBox").textContent = `[Auditor] ${v.auditor_rationale || "(none)"}\n[Defense] ${v.defense_rationale || "(none)"}`;
+        $("whyBox").textContent = `[Auditor] ${v.auditor_rationale || "(none)"}\n[Defense] ${v.defense_rationale || "(none)"}\n[Reason code] ${v.reason_code || "OK"}`;
       } else {
-        $("toneBodyLabel").textContent = "Compliance Mapping";
-        $("whyBox").textContent = `OWASP: ${comp.owasp || "OWASP Top 10"}\nNIST: ${comp.nist || "SI-10"}\nCWE: ${v.cwe || "N/A"}\n\n${sum.summary || ""}`;
+        $("toneBodyLabel").textContent = "Compliance Mapping (not a certification)";
+        $("whyBox").textContent = hasFinding
+          ? `OWASP: ${comp.owasp || "OWASP Top 10"}\nNIST: ${comp.nist || "SI-10"}\nCWE: ${v.cwe || "N/A"}\n\n${sum.summary || ""}\n\nNote: Not a compliance certification.`
+          : "No vulnerable pattern found — no OWASP/CWE finding to map.\n\nNote: Not a compliance certification.";
       }
-      $("compliancePill").textContent = comp.owasp || "";
+      if (hasFinding && comp.owasp) {
+        $("compliancePill").textContent = comp.owasp;
+        $("compliancePill").classList.remove("hidden");
+      } else {
+        $("compliancePill").textContent = "";
+        $("compliancePill").classList.add("hidden");
+      }
     }
 
     // Export helpers
@@ -1410,13 +1500,16 @@ HTML_PAGE = r"""<!doctype html>
     $("sendWebhookBtn").addEventListener("click", async () => {
       if (!currentData) return;
       const url = $("webhookUrl").value.trim();
+      const secret = $("webhookSecret").value.trim();
       const cvss = currentKind === "url" ? Number(currentData.max_cvss || 0) : Number(currentData.verdict.cvss_estimate || 0);
+      const loc = currentData.finding_location || (currentData.slice && currentData.slice.path) || "snippet";
       const text = currentKind === "url"
-        ? `VulnGuard-AI Website Audit: ${currentData.final_url} scored Grade ${currentData.grade} (${currentData.score}/100).`
-        : `VulnGuard-AI Alert: ${currentData.summary.headline} (CVSS ${cvss.toFixed(1)}/10) — ${currentData.slice.path}:${currentData.slice.line}`;
+        ? `VulnGuard-AI Website Audit: ${currentData.final_url} scored Grade ${currentData.grade} (${currentData.score}/100, estimated).`
+        : `VulnGuard-AI Alert: ${currentData.summary.headline} (est. CVSS ${cvss.toFixed(1)}/10) — ${loc}`;
       try {
         const res = await fetch("/api/notify-webhook", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-VulnGuard-Secret": secret },
           body: JSON.stringify({ webhook_url: url, summary_text: text, cvss }),
         });
         const out = await res.json();
@@ -1433,6 +1526,7 @@ HTML_PAGE = r"""<!doctype html>
     fetch("/api/status").then(r => r.json()).then(st => {
       $("engineText").textContent = st.api_key_configured ? `Live AI • ${st.triage_model}` : "Offline demo";
       $("engineDot").style.background = st.api_key_configured ? "var(--safe)" : "var(--warn)";
+      if ($("toggleWebhookBtn")) $("toggleWebhookBtn").classList.toggle("hidden", !st.webhook_enabled);
     }).catch(() => {});
     fetch("/api/github-action").then(r => r.json()).then(d => { cachedActionYaml = d.yaml || ""; }).catch(() => {});
 
@@ -1458,42 +1552,93 @@ HTML_PAGE = r"""<!doctype html>
     function renderCodeResult(data, recheckDelta = null) {
       currentKind = "code"; currentData = data;
       showPane("codeResultState"); setSteps(3);
-      $("latencyTag").textContent = `${Math.round(data.total_ms || 0)} ms`; $("latencyTag").classList.remove("hidden");
+      const cachedTxt = data.cached ? " • cached" : "";
+      $("latencyTag").textContent = `${Math.round(data.total_ms || 0)} ms${cachedTxt}`;
+      $("latencyTag").classList.remove("hidden");
 
       const rb = $("recheckBanner");
       if (recheckDelta) {
         rb.classList.remove("hidden");
-        rb.textContent = `Re-Check Complete: Risk ${recheckDelta.before_cvss.toFixed(1)} → ${recheckDelta.after_cvss.toFixed(1)} (${recheckDelta.before_verdict} → ${data.verdict.verdict})`;
+        rb.textContent = `Re-Check Complete: Estimated risk ${recheckDelta.before_cvss.toFixed(1)} → ${recheckDelta.after_cvss.toFixed(1)} (${recheckDelta.before_verdict} → ${data.verdict.verdict})`;
       } else { rb.classList.add("hidden"); }
 
       const v = data.verdict, sum = data.summary || {}, t = (data.slice && data.slice.taint) || {};
+      const uiState = data.ui_state || sum.ui_state || "NEEDS_HUMAN_REVIEW";
+      const hasFinding = Boolean(data.has_finding);
+
       if (v.prompt_injection_detected) {
         $("injectionBanner").classList.remove("hidden");
-        $("injectionBanner").textContent = "Prompt-injection attempt blocked: embedded text tried to force FALSE_POSITIVE. Escalated for manual review.";
+        $("injectionBanner").textContent = "Prompt-injection attempt detected in code comments/strings. Comments were stripped and auto-suppression was blocked.";
       } else { $("injectionBanner").classList.add("hidden"); }
 
       const hero = $("verdictHero"); hero.className = "verdict-hero";
-      if (v.verdict === "TRUE_POSITIVE") { hero.classList.add("v-tp"); $("vhIcon").textContent = "!"; $("vhEyebrow").textContent = `Real Risk • ${(data.language || "code").toUpperCase()}`; }
-      else if (v.verdict === "FALSE_POSITIVE") { hero.classList.add("v-fp"); $("vhIcon").textContent = "✓"; $("vhEyebrow").textContent = `False Alarm • ${(data.language || "code").toUpperCase()}`; }
-      else { hero.classList.add("v-rev"); $("vhIcon").textContent = "?"; $("vhEyebrow").textContent = `Needs Review • ${(data.language || "code").toUpperCase()}`; }
-      $("vhTitle").textContent = sum.headline || "Analysis complete";
+      const langLbl = (data.language || "code").toUpperCase();
+      if (uiState === "REAL_VULNERABILITY") {
+        hero.classList.add("v-tp"); $("vhIcon").textContent = "!";
+        $("vhEyebrow").textContent = `Real vulnerability • ${langLbl}`;
+      } else if (uiState === "FALSE_ALARM_PROTECTED") {
+        hero.classList.add("v-fp"); $("vhIcon").textContent = "✓";
+        $("vhEyebrow").textContent = `False alarm - protected • ${langLbl}`;
+      } else if (uiState === "NO_VULNERABLE_PATTERN") {
+        hero.style.background = "var(--surface-soft)";
+        hero.style.borderColor = "var(--border-strong)";
+        $("vhIcon").textContent = "○"; $("vhIcon").style.color = "var(--muted)";
+        $("vhEyebrow").textContent = `No vulnerable pattern found • ${langLbl}`;
+        $("vhEyebrow").style.color = "var(--muted)";
+      } else {
+        hero.classList.add("v-rev"); $("vhIcon").textContent = "?";
+        $("vhEyebrow").textContent = `Needs human review • ${langLbl}`;
+      }
+      if (uiState !== "NO_VULNERABLE_PATTERN") {
+        hero.style.background = ""; hero.style.borderColor = "";
+        $("vhIcon").style.color = ""; $("vhEyebrow").style.color = "";
+      }
+      $("vhTitle").textContent = sum.headline || sum.state_label || "Analysis complete";
       $("vhSub").textContent = sum.summary || "";
 
-      const pct = Math.round(Math.max(0, Math.min(1, Number(v.confidence || 0))) * 100);
-      $("confRing").style.strokeDashoffset = String(163.36 * (1 - pct / 100));
-      $("confRing").style.color = v.verdict === "TRUE_POSITIVE" ? "var(--danger)" : v.verdict === "FALSE_POSITIVE" ? "var(--safe)" : "var(--warn)";
-      $("confText").textContent = `${pct}%`; $("confText").setAttribute("fill", "var(--text)");
+      const band = v.confidence_band || (Number(v.confidence || 0) >= 0.8 ? "High" : Number(v.confidence || 0) >= 0.55 ? "Medium" : "Low");
+      $("confBandPill").textContent = band;
+      $("confBandPill").style.color = uiState === "REAL_VULNERABILITY" ? "var(--danger)" : uiState === "FALSE_ALARM_PROTECTED" ? "var(--safe)" : uiState === "NO_VULNERABLE_PATTERN" ? "var(--muted)" : "var(--warn)";
 
       const cvss = Math.max(0, Math.min(10, Number(v.cvss_estimate || 0)));
-      $("riskBandLabel").textContent = sum.risk_band || "Low"; $("cvssLabel").textContent = `CVSS ${cvss.toFixed(1)} / 10`;
-      $("riskMarker").style.left = `${(cvss / 10) * 100}%`;
+      const showRiskBar = hasFinding && cvss > 0;
+      $("riskBarCard").classList.toggle("hidden", !showRiskBar);
+      if (showRiskBar) {
+        $("riskBandLabel").textContent = sum.risk_band || "Unscored";
+        $("cvssLabel").textContent = `Estimated CVSS ${cvss.toFixed(1)} / 10`;
+        $("riskMarker").style.left = `${(cvss / 10) * 100}%`;
+      }
+
+      const st = data.stage_timings_ms || {};
+      $("stageTimingRow").textContent =
+        `Stage timings — scan: ${Number(st.scan || 0).toFixed(0)} ms (not run in Studio) • ` +
+        `slice: ${Number(st.slice || 0).toFixed(0)} ms • triage: ${Number(st.triage || 0).toFixed(0)} ms • ` +
+        `verify: ${Number(st.verify || 0).toFixed(0)} ms • patch: ${Number(st.patch || 0).toFixed(0)} ms` +
+        (data.cached ? " • CACHE HIT" : "");
 
       const ck = $("checkGrid"); ck.innerHTML = "";
-      addCheck(ck, v.is_reachable ? "ck-no" : "ck-yes", v.is_reachable ? "!" : "✓", "Reachable input", v.is_reachable ? "Exposed path found" : "Not reachable");
-      const hasMit = Boolean(v.framework_mitigation || (t.mitigations && t.mitigations.length));
-      addCheck(ck, hasMit ? "ck-yes" : "ck-warn", hasMit ? "✓" : "–", "Protection", hasMit ? (v.framework_mitigation || t.mitigations.join(", ")) : "None detected");
-      addCheck(ck, v.second_pass_triggered ? "ck-yes" : "ck-neutral", v.second_pass_triggered ? "✓" : "1", "Double-check", v.second_pass_triggered ? v.second_pass_reason.replaceAll("_", " ") : "1 fast pass");
-      addCheck(ck, v.prompt_injection_detected ? "ck-warn" : "ck-yes", v.prompt_injection_detected ? "⚑" : "✓", "Injection shield", v.prompt_injection_detected ? "Blocked" : "Clean");
+      if (uiState === "NO_VULNERABLE_PATTERN") {
+        addCheck(ck, "ck-neutral", "–", "Reachable input", "not run (no candidate pattern)");
+        addCheck(ck, "ck-neutral", "–", "Protection", "not run (no candidate pattern)");
+      } else {
+        addCheck(ck, v.is_reachable ? "ck-no" : "ck-yes", v.is_reachable ? "!" : "✓", "Reachable input", v.is_reachable ? "Exposed path found" : "Not reachable");
+        const hasMit = Boolean(v.framework_mitigation || (t.mitigations && t.mitigations.length));
+        addCheck(ck, hasMit ? "ck-yes" : "ck-warn", hasMit ? "✓" : "–", "Protection", hasMit ? (v.framework_mitigation || t.mitigations.join(", ")) : "None detected");
+      }
+      const passes = Array.isArray(v.passes_run) ? v.passes_run : [];
+      if (!passes.length) {
+        addCheck(ck, "ck-neutral", "–", "Double-check", "not run");
+      } else if (passes.length >= 2) {
+        addCheck(ck, "ck-yes", "2", "Double-check", `Ran: ${passes.join(" → ").replaceAll("_", " ")}`);
+      } else {
+        addCheck(ck, "ck-neutral", "1", "Double-check", `1 pass ran: ${passes[0].replaceAll("_", " ")}`);
+      }
+      addCheck(ck, v.prompt_injection_detected ? "ck-warn" : "ck-yes", v.prompt_injection_detected ? "⚑" : "✓", "Injection shield", v.prompt_injection_detected ? "Injection text flagged & stripped" : "Stripped comments + fenced code");
+
+      const inj = data.injection_eval || {};
+      $("shieldEvalNote").textContent = inj.n
+        ? `Defenses active: comments/docstrings stripped before AI review, code fenced as untrusted data, dismissal evidence verified against non-comment code. Latest injection_eval: ${inj.passed}/${inj.n} passed (${Math.round((inj.pass_rate || 0) * 100)}%).`
+        : "Defenses active: comments/docstrings stripped before AI review, code fenced as untrusted data, dismissal evidence verified against non-comment code.";
 
       applyToneToCodeView(data);
       $("nextActionBox").textContent = sum.what_to_do || v.recommended_fix || "No action required.";
@@ -1508,12 +1653,16 @@ HTML_PAGE = r"""<!doctype html>
         renderDiff($("diffLines"), data.patch.unified_diff);
       } else { $("diffShell").classList.add("hidden"); }
 
-      $("engReasoningBox").textContent = `[Auditor] ${v.auditor_rationale || "(none)"}\n\n[Defense] ${v.defense_rationale || "(none)"}`;
-      $("engTaintBox").textContent = `File: ${data.slice.path}:${data.slice.line}\nSources: ${(t.sources||[]).join(", ")||"none"}\nSinks: ${(t.sinks||[]).join(", ")||"none"}\nTokens: ${data.slice.estimated_tokens}`;
+      $("engReasoningBox").textContent =
+        `[Auditor] ${v.auditor_rationale || "(none)"}\n\n[Defense] ${v.defense_rationale || "(none)"}\n` +
+        `[Reason code] ${v.reason_code || "OK"} • [Evidence verified] ${v.evidence_verified === false ? "NO" : "YES"}`;
+      const locLine = hasFinding && data.finding_location ? `Finding: ${data.finding_location}\n` : "Finding: none\n";
+      $("engTaintBox").textContent = `${locLine}Scope: ${data.scope_label || ""}\nSources: ${(t.sources||[]).join(", ")||"none"}\nSinks: ${(t.sinks||[]).join(", ")||"none"}\nTokens: ${data.slice.estimated_tokens}`;
       $("engPrBox").textContent = data.pr_markdown || "";
       const tags = $("engTags"); tags.innerHTML = "";
-      [`${v.provider}/${v.model}`, data.cwe || v.cwe || "n/a", `Gate: ${data.should_block ? "BLOCK" : "PASS"}`]
-        .forEach(tx => { const sp = document.createElement("span"); sp.className = "tag"; sp.textContent = tx; tags.appendChild(sp); });
+      const tagItems = [`${v.provider}/${v.model}`, `Prompt ${v.prompt_version || "v2.0"}`, `Gate: ${data.should_block ? "BLOCK" : "PASS"}`];
+      if (hasFinding && (v.cwe || data.slice.cwe)) tagItems.push(v.cwe || data.slice.cwe);
+      tagItems.forEach(tx => { const sp = document.createElement("span"); sp.className = "tag"; sp.textContent = tx; tags.appendChild(sp); });
     }
 
     function renderHostSnippet() {
@@ -1827,9 +1976,36 @@ HTML_PAGE = r"""<!doctype html>
     loadSample("sqli");
     refreshInsights();
 
-    // Live Benchmark Suite
+    // Live Benchmark Suite (loads real saved eval/*.json artifacts + tune-only live runner)
     let lastBm = null;
     let bmFilter = "all";
+    function fmtPctCi(val, ci) {
+      if (val == null) return "n/a";
+      const base = `${(val * 100).toFixed(1)}%`;
+      if (!ci || ci.low == null || ci.high == null) return base;
+      return `${base} [${(ci.low * 100).toFixed(0)}–${(ci.high * 100).toFixed(0)}%]`;
+    }
+    function renderSummaryCard(elBody, elTag, art, fallbackMsg) {
+      if (!art || !art.vulnguard) {
+        elTag.textContent = "Not run";
+        elBody.textContent = fallbackMsg;
+        return;
+      }
+      const m = art.metadata || {};
+      const v = art.vulnguard;
+      const c = v.counts || {};
+      elTag.textContent = `${m.prompt_version || "?"} • n=${v.n}`;
+      elBody.textContent = "";
+      const lines = [
+        `Model: ${m.provider || art.provider}/${m.model || art.model} (${m.mode || art.mode}) • git ${m.git_commit || "?"} • rules ${m.rule_set_hash || "?"}`,
+        `Confusion: TP=${c.tp || 0}, FP=${c.fp || 0}, TN=${c.tn || 0}, FN=${c.fn || 0}, UNSURE=${c.unsure || 0}`,
+        `Precision: ${fmtPctCi(v.precision, v.precision_ci)}  |  Recall: ${fmtPctCi(v.recall, v.recall_ci)}`,
+        `FPR: ${fmtPctCi(v.false_positive_rate, v.false_positive_rate_ci)}  |  FP Suppression: ${fmtPctCi(v.fp_suppression, v.fp_suppression_ci)}`,
+        `Coverage: ${fmtPctCi(v.coverage)}  |  UNSURE: ${fmtPctCi(v.unsure_rate)}  |  Latency med/p95: ${Math.round((v.latency || {}).median_ms || 0)} / ${Math.round((v.latency || {}).p95_ms || 0)} ms`,
+        `Note: ${m.corpus_warning || "author-written, small, not independent"}`,
+      ];
+      lines.forEach(txt => { const div = document.createElement("div"); div.textContent = txt; div.style.marginBottom = "3px"; elBody.appendChild(div); });
+    }
     function renderBmTable() {
       if (!lastBm) return;
       const tb = $("bmTableBody"); tb.innerHTML = "";
@@ -1839,18 +2015,75 @@ HTML_PAGE = r"""<!doctype html>
         return c.ground_truth === bmFilter;
       }).forEach(c => {
         const tr = document.createElement("tr");
-        const badge = c.correct ? "✓ PASS" : "✕ MISS";
         const injTag = c.prompt_injection_detected ? " ⚑" : "";
-        [c.case_id, c.title + injTag, c.ground_truth, c.verdict.replaceAll("_", " "), badge, Number(c.latency_ms).toFixed(1)]
+        [c.case_id, (c.title || "") + injTag, c.ground_truth, (c.verdict || "").replaceAll("_", " "), c.reason_code || "OK", Number(c.latency_ms || 0).toFixed(1)]
           .forEach((val, idx) => {
             const td = document.createElement("td"); td.textContent = String(val);
-            if (idx === 4) td.style.color = c.correct ? "var(--safe)" : "var(--danger)";
-            if (idx === 4) td.style.fontWeight = "700";
+            if (idx === 4 && val !== "OK") { td.style.color = "var(--warn)"; td.style.fontWeight = "700"; }
             tr.appendChild(td);
           });
         tb.appendChild(tr);
       });
     }
+    function displayBenchmark(data) {
+      lastBm = data;
+      $("bmEmpty").classList.add("hidden");
+      $("bmResults").classList.remove("hidden");
+      $("dlBmBtn").classList.remove("hidden");
+      const b = data.baseline || {}, v = data.vulnguard || {}, m = data.metadata || {};
+      $("bmPrec").textContent = fmtPctCi(v.precision, v.precision_ci);
+      $("bmPrecBase").textContent = `Flag-all baseline: ${fmtPctCi(b.precision)}`;
+      $("bmRec").textContent = fmtPctCi(v.recall, v.recall_ci);
+      $("bmRecBase").textContent = `Flag-all baseline: ${fmtPctCi(b.recall)}`;
+      $("bmFpr").textContent = fmtPctCi(v.false_positive_rate, v.false_positive_rate_ci);
+      $("bmFprBase").textContent = `Flag-all baseline: ${fmtPctCi(b.false_positive_rate)}`;
+      $("bmSupp").textContent = `${fmtPctCi(v.fp_suppression)} / ${fmtPctCi(v.coverage)}`;
+      $("bmMeta").textContent = `split=${data.split || m.split} • n=${v.n} • ${data.provider || m.provider}/${data.model || m.model}`;
+      const c = v.counts || {};
+      $("bmConfusionTag").textContent = `TP=${c.tp || 0} FP=${c.fp || 0} TN=${c.tn || 0} FN=${c.fn || 0} UNSURE=${c.unsure || 0}`;
+      $("bmCaseHeader").textContent = `Per-Case Results (n = ${v.n}, ${data.split || "tune"} split)`;
+
+      const vb = $("bmViewsBody"); vb.innerHTML = "";
+      const views = v.views || {};
+      [["unsure_as_flagged", "UNSURE as flagged"], ["unsure_as_dismissed", "UNSURE as dismissed"], ["unsure_excluded", "UNSURE excluded"]]
+        .forEach(([k, lbl]) => {
+          const vw = views[k]; if (!vw) return;
+          const tr = document.createElement("tr");
+          [lbl, fmtPctCi(vw.precision, vw.precision_ci), fmtPctCi(vw.recall, vw.recall_ci), vw.f1 != null ? vw.f1.toFixed(3) : "n/a",
+           fmtPctCi(vw.false_positive_rate), vw.false_discovery_rate != null ? `${(vw.false_discovery_rate * 100).toFixed(1)}%` : "n/a",
+           fmtPctCi(vw.fp_suppression, vw.fp_suppression_ci), fmtPctCi(vw.coverage)]
+            .forEach(cell => { const td = document.createElement("td"); td.textContent = String(cell); tr.appendChild(td); });
+          vb.appendChild(tr);
+        });
+
+      const bars = $("bmBars"); bars.innerHTML = "";
+      const reasons = data.reason_code_breakdown || {};
+      const tot = Math.max(1, v.n || 1);
+      Object.entries(reasons).forEach(([rc, cnt]) => {
+        const r = document.createElement("div"); r.className = "bar-row";
+        const lb = document.createElement("span"); lb.className = "bar-label mono"; lb.style.width = "180px"; lb.textContent = rc;
+        const tr = document.createElement("div"); tr.className = "bar-track";
+        const fl = document.createElement("div"); fl.className = "bar-fill";
+        fl.style.width = `${Math.round((cnt / tot) * 100)}%`; fl.style.background = rc === "OK" ? "var(--safe)" : "var(--warn)";
+        const ct = document.createElement("span"); ct.className = "mono"; ct.style.fontSize = "11.5px"; ct.textContent = `${cnt}/${v.n}`;
+        tr.appendChild(fl); r.append(lb, tr, ct); bars.appendChild(r);
+      });
+      const sem = data.semgrep_baseline || {};
+      $("bmNote").textContent =
+        `${m.corpus_warning || "author-written, small, not independent"}. ` +
+        `Baselines: flag-all (always shown) & Semgrep rules only (${sem.available ? "ran" : "unavailable: " + (sem.reason || "not installed")}). ` +
+        `Latency median ${Math.round((v.latency || {}).median_ms || 0)} ms / p95 ${Math.round((v.latency || {}).p95_ms || 0)} ms.`;
+      renderBmTable();
+    }
+    fetch("/api/benchmark-artifacts").then(r => r.json()).then(bundle => {
+      renderSummaryCard($("bmTuneBody"), $("bmTuneTag"), bundle.tune, "No saved tune artifact found.");
+      renderSummaryCard($("bmFinalBody"), $("bmFinalTag"), bundle.final, "No saved eval/final_once.json found yet.");
+      const inj = bundle.injection_eval || {};
+      $("bmInjSummary").textContent = inj.n
+        ? `${inj.passed}/${inj.n} passed (${((inj.pass_rate || 0) * 100).toFixed(1)}%) • git ${inj.git_commit || "?"}`
+        : "Not run yet";
+      if (bundle.tune && bundle.tune.vulnguard) displayBenchmark(bundle.tune);
+    }).catch(() => {});
     document.querySelectorAll(".bm-flt").forEach(btn => {
       btn.addEventListener("click", () => {
         bmFilter = btn.dataset.flt;
@@ -1859,10 +2092,10 @@ HTML_PAGE = r"""<!doctype html>
       });
     });
     $("dlBmBtn").addEventListener("click", () => {
-      if (lastBm) downloadText(JSON.stringify(lastBm, null, 2), "vulnguard-live-benchmark.json", "application/json");
+      if (lastBm) downloadText(JSON.stringify(lastBm, null, 2), "vulnguard-benchmark.json", "application/json");
     });
     $("runBmBtn").addEventListener("click", async () => {
-      $("runBmBtn").disabled = true; $("runBmBtn").textContent = "Running 24 cases…";
+      $("runBmBtn").disabled = true; $("runBmBtn").textContent = "Running tune split…";
       try {
         const res = await fetch("/api/benchmark", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1870,43 +2103,11 @@ HTML_PAGE = r"""<!doctype html>
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Benchmark failed");
-        lastBm = data;
-        $("bmEmpty").classList.add("hidden");
-        $("bmResults").classList.remove("hidden");
-        $("dlBmBtn").classList.remove("hidden");
-        const b = data.baseline, v = data.vulnguard;
-        $("bmPrec").textContent = `${(v.precision * 100).toFixed(1)}%`;
-        $("bmPrecBase").textContent = `Baseline: ${(b.precision * 100).toFixed(1)}%`;
-        $("bmRec").textContent = `${(v.recall * 100).toFixed(1)}%`;
-        $("bmRecBase").textContent = `Baseline: ${(b.recall * 100).toFixed(1)}%`;
-        $("bmFpr").textContent = `${(v.false_positive_rate * 100).toFixed(1)}%`;
-        $("bmFprBase").textContent = `Baseline: ${(b.false_positive_rate * 100).toFixed(1)}%`;
-        const suppPct = v.fp_suppression_yield != null ? `${(v.fp_suppression_yield * 100).toFixed(0)}%` : "n/a";
-        $("bmSupp").textContent = `${suppPct} / ${data.injections_caught}`;
-        $("bmMeta").textContent = `${data.provider}/${data.model} • ${Math.round(data.total_ms)} ms • 2nd pass: ${data.second_pass_count}/${data.case_count}`;
-        $("bmNote").textContent = data.corpus_note;
-
-        const bars = $("bmBars"); bars.innerHTML = "";
-        [
-          ["Baseline Precision", b.precision, "var(--faint)"],
-          ["VulnGuard Precision", v.precision, "var(--safe)"],
-          ["Baseline F1", b.f1, "var(--faint)"],
-          ["VulnGuard F1", v.f1, "var(--accent)"],
-          ["Baseline FPR (lower=better)", b.false_positive_rate, "var(--danger)"],
-          ["VulnGuard FPR (lower=better)", v.false_positive_rate, "var(--safe)"],
-        ].forEach(([lbl, val, col]) => {
-          const r = document.createElement("div"); r.className = "bar-row";
-          const lb = document.createElement("span"); lb.className = "bar-label"; lb.style.width = "180px"; lb.textContent = lbl;
-          const tr = document.createElement("div"); tr.className = "bar-track";
-          const fl = document.createElement("div"); fl.className = "bar-fill";
-          fl.style.width = `${Math.round(val * 100)}%`; fl.style.background = col;
-          const ct = document.createElement("span"); ct.className = "mono"; ct.style.fontSize = "11.5px"; ct.textContent = `${(val * 100).toFixed(1)}%`;
-          tr.appendChild(fl); r.append(lb, tr, ct); bars.appendChild(r);
-        });
-        renderBmTable();
-        toast(`Benchmark done in ${Math.round(data.total_ms)} ms`);
+        renderSummaryCard($("bmTuneBody"), $("bmTuneTag"), data, "");
+        displayBenchmark(data);
+        toast(`Tune benchmark done in ${Math.round(data.total_ms)} ms`);
       } catch (e) { toast(`Benchmark error: ${e.message}`); }
-      finally { $("runBmBtn").disabled = false; $("runBmBtn").textContent = "Run Live Benchmark"; }
+      finally { $("runBmBtn").disabled = false; $("runBmBtn").textContent = "Run Tune Split Live"; }
     });
 
     // Smooth scroll progress bar, active nav highlight & section reveal
@@ -2017,38 +2218,138 @@ def _build_generic_slice(code: str, rel_path: str, line: int, cwe: str, severity
     }
 
 
-def _build_summary(verdict: Dict[str, Any], patch: Optional[Dict[str, Any]]) -> Dict[str, str]:
+def classify_ui_state(
+    verdict: Dict[str, Any],
+    slc: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Return one of 4 unambiguous UI states — never 'protected' when no pattern existed."""
+    taint = (slc or {}).get("taint") or {}
+    has_pattern = bool(
+        taint.get("sinks")
+        or taint.get("unparameterized_sink")
+        or taint.get("mitigations")
+        or verdict.get("framework_mitigation")
+    )
+    if verdict.get("prompt_injection_detected"):
+        return "NEEDS_HUMAN_REVIEW" if verdict.get("verdict") != "TRUE_POSITIVE" else "REAL_VULNERABILITY"
     status = str(verdict.get("verdict", "NEEDS_REVIEW"))
-    cwe = str(verdict.get("cwe", "")).split(":", 1)[0].strip().upper()
-    cvss = float(verdict.get("cvss_estimate", 0.0))
-    label, meaning = CWE_LABELS.get(cwe, ("Security Weakness", "Untrusted input may reach a sensitive operation in this code."))
-    band = "Critical" if cvss >= 9.0 else "High" if cvss >= 7.0 else "Moderate" if cvss >= 4.0 else "Low" if cvss > 0 else "None detected"
-
     if status == "TRUE_POSITIVE":
+        return "REAL_VULNERABILITY"
+    if not has_pattern:
+        return "NO_VULNERABLE_PATTERN"
+    if status == "FALSE_POSITIVE":
+        return "FALSE_ALARM_PROTECTED"
+    return "NEEDS_HUMAN_REVIEW"
+
+
+def _build_summary(
+    verdict: Dict[str, Any],
+    patch: Optional[Dict[str, Any]],
+    slc: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    ui_state = classify_ui_state(verdict, slc)
+    cwe = str(verdict.get("cwe", "")).split(":", 1)[0].strip().upper()
+    has_finding = ui_state in {"REAL_VULNERABILITY", "FALSE_ALARM_PROTECTED", "NEEDS_HUMAN_REVIEW"}
+    cvss = float(verdict.get("cvss_estimate", 0.0) or 0.0)
+    if ui_state == "NO_VULNERABLE_PATTERN":
+        cvss = 0.0
+    label, meaning = CWE_LABELS.get(cwe, ("Security Weakness", "Untrusted input may reach a sensitive operation in this code."))
+    band = (
+        "None" if ui_state in {"NO_VULNERABLE_PATTERN", "FALSE_ALARM_PROTECTED"}
+        else "Critical" if cvss >= 9.0
+        else "High" if cvss >= 7.0
+        else "Moderate" if cvss >= 4.0
+        else "Low" if cvss > 0
+        else "Unscored"
+    )
+    raw_reason = str(verdict.get("second_pass_reason") or "").strip()
+    plain_reason = SECOND_PASS_LABELS.get(raw_reason, raw_reason.replace("_", " ")) if raw_reason else ""
+
+    if ui_state == "REAL_VULNERABILITY":
+        state_label = "Real vulnerability"
         headline = f"{label} — Fix Recommended"
         summary = meaning
         action = (
-            "Apply the verified patch below (or click Apply & Re-Check to confirm risk drops)."
+            "Apply the suggested fix below (or click Apply & Re-Check to verify the risk drops)."
             if patch and patch.get("unified_diff") and patch.get("git_apply_ok") and patch.get("syntax_valid")
             else verdict.get("recommended_fix") or "Replace dynamic string handling with safe parameterized APIs."
         )
-    elif status == "FALSE_POSITIVE":
-        headline = "False Alarm — Already Protected"
-        summary = "Existing protection neutralizes the flagged pattern."
+    elif ui_state == "FALSE_ALARM_PROTECTED":
+        state_label = "False alarm - protected"
+        headline = "False alarm — protected"
+        summary = "An effective protection in the snippet neutralizes the flagged pattern."
         action = "No code change needed."
+    elif ui_state == "NO_VULNERABLE_PATTERN":
+        state_label = "No vulnerable pattern found"
+        headline = "No vulnerable pattern found"
+        summary = "No risky sink, unparameterized operation, or matching static pattern was found in this snippet."
+        action = "No action needed. Note: Studio code checks do not run Semgrep CLI rules."
     else:
-        headline = "Manual Review Needed"
-        summary = (
-            "Suspicious instructions were detected inside the code attempting to force a safe verdict."
-            if verdict.get("prompt_injection_detected")
-            else f"{meaning} Insufficient evidence to automatically confirm or suppress."
-        )
+        state_label = "Needs human review"
+        headline = "Needs human review"
+        if verdict.get("prompt_injection_detected"):
+            summary = "Suspicious instructions inside the code attempted to influence the verdict. Escalated for manual review."
+        elif str(verdict.get("reason_code", "")) == "EVIDENCE_NOT_FOUND":
+            summary = "The model could not quote matching non-comment code to support dismissing this finding."
+        elif str(verdict.get("reason_code", "")) == "SECOND_REVIEW_DISAGREED":
+            summary = "The first and second review passes disagreed, so this finding was escalated for a human decision."
+        else:
+            summary = f"{meaning} Insufficient evidence to automatically confirm or dismiss."
         action = "Have a security engineer inspect this snippet manually."
-    return {"headline": headline, "risk_band": band, "summary": summary, "what_to_do": action, "cwe_label": label}
+
+    return {
+        "ui_state": ui_state,
+        "state_label": state_label,
+        "has_finding": has_finding,
+        "headline": headline,
+        "risk_band": band,
+        "summary": summary,
+        "what_to_do": action,
+        "cwe_label": label if has_finding else "",
+        "second_pass_plain": plain_reason,
+    }
+
+
+def _read_json_artifact(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _load_injection_eval() -> Dict[str, Any]:
+    data = _read_json_artifact(EVAL_DIR / "injection_eval.json")
+    if data:
+        return data
+    return {"available": False, "n": 0, "passed": 0, "pass_rate": None, "cases": []}
+
+
+def _load_benchmark_artifacts() -> Dict[str, Any]:
+    """Load real saved JSON artifacts from ``eval/`` for the Benchmark page."""
+    # Prefer live Gemini tune v2 if present, otherwise report clearly what exists.
+    tune_candidates = sorted(EVAL_DIR.glob("tune_v2*.json"))
+    tune_latest = _read_json_artifact(tune_candidates[-1]) if tune_candidates else None
+    if tune_latest is None:
+        tune_latest = _read_json_artifact(EVAL_DIR / "tune_mock_v2.json")
+    tune_baseline = _read_json_artifact(EVAL_DIR / "tune_v1_baseline.json")
+    final_once = _read_json_artifact(EVAL_DIR / "final_once.json")
+    calibration = _read_json_artifact(EVAL_DIR / "tune_calibration.json")
+    injection = _load_injection_eval()
+    return {
+        "corpus_warning": CURATED_WARNING,
+        "tune": tune_latest,
+        "tune_baseline": tune_baseline,
+        "final": final_once,
+        "calibration": calibration,
+        "injection_eval": injection,
+    }
 
 
 def analyze_snippet(payload: Dict[str, Any]) -> Dict[str, Any]:
     started = time.perf_counter()
+    stage_timings: Dict[str, float] = {"scan": 0.0, "slice": 0.0, "triage": 0.0, "verify": 0.0, "patch": 0.0}
     code = str(payload.get("code", ""))
     if not code.strip():
         raise ValueError("Code snippet cannot be empty.")
@@ -2059,44 +2360,96 @@ def analyze_snippet(payload: Dict[str, Any]) -> Dict[str, Any]:
     filename = _safe_filename(raw_filename, language)
 
     line = min(max(1, int(payload.get("line", 1))), max(1, len(code.splitlines())))
-    cwe = str(payload.get("cwe", "CWE-89")).strip()
+    raw_cwe = str(payload.get("cwe", "")).strip()
+    cwe = raw_cwe
     severity = str(payload.get("severity", "ERROR")).strip().upper()
     mode = str(payload.get("mode", "adaptive")).strip().lower()
     if mode not in {"adaptive", "single", "dual"}:
         mode = "adaptive"
     provider = "mock" if bool(payload.get("use_mock", False)) else None
     want_patch = bool(payload.get("generate_patch", True))
-    fid = hashlib.sha1(f"{filename}|{line}|{cwe}|{language}".encode("utf-8")).hexdigest()[:12]
+
+    scope_label = (
+        "Local Python AST slicer + AI triage (no Semgrep CLI rules in Studio)"
+        if language == "python"
+        else "AI-only review, no scanner rules (lightweight regex signals only)"
+    )
 
     with tempfile.TemporaryDirectory(prefix="vulnguard_web_") as td:
         root = Path(td)
         (root / filename).write_text(code, encoding="utf-8")
+
+        t_slice = time.perf_counter()
         if language == "python":
+            fid = hashlib.sha1(f"{filename}|{line}|{cwe or 'auto'}|{language}".encode("utf-8")).hexdigest()[:12]
             finding = Finding(
-                finding_id=fid, rule_id=f"playground.{cwe.lower().replace('-', '_')}",
+                finding_id=fid, rule_id=f"playground.{(cwe or 'python').lower().replace('-', '_')}",
                 path=filename, line=line, end_line=line, severity=severity, cwe=cwe,
                 message=f"Interactive finding at {filename}:{line}",
             )
             slc = RepoSlicer(root).slice_finding(finding).to_dict()
+            # Only keep caller-supplied CWE if Python AST actually saw a sink/mitigation.
+            if not (slc["taint"]["sinks"] or slc["taint"]["unparameterized_sink"] or slc["taint"]["mitigations"]):
+                slc["cwe"] = ""
         else:
             slc = _build_generic_slice(code, filename, line, cwe, severity, language)
+            if not slc["taint"]["sinks"]:
+                slc["cwe"] = ""
+        stage_timings["slice"] = round((time.perf_counter() - t_slice) * 1000.0, 2)
 
         triage_client = build_llm_client(provider=provider, role="triage")
         verdict = triage_slice(slc, triage_client, mode=mode).to_dict()
+        v_timings = verdict.get("stage_timings_ms") or {}
+        stage_timings["triage"] = round(float(v_timings.get("triage", 0.0)), 2)
+        stage_timings["verify"] = round(float(v_timings.get("verify", 0.0)), 2)
+
+        ui_state = classify_ui_state(verdict, slc)
+        if ui_state == "NO_VULNERABLE_PATTERN":
+            verdict["cwe"] = ""
+            verdict["cvss_estimate"] = 0.0
+            verdict["cvss_estimated"] = True
+        elif ui_state == "FALSE_ALARM_PROTECTED":
+            verdict["cvss_estimate"] = 0.0
+            verdict["cvss_estimated"] = True
+        else:
+            eff_cwe = str(verdict.get("cwe") or slc.get("cwe") or cwe)
+            est = estimated_cvss_for_cwe(eff_cwe, has_finding=True)
+            verdict["cvss_estimate"] = float(est["score"] or 0.0)
+            verdict["cvss_estimated"] = True
+            verdict["cvss_source"] = est["source"]
 
         patch_dict: Optional[Dict[str, Any]] = None
-        if want_patch and verdict["verdict"] == "TRUE_POSITIVE":
+        if want_patch and ui_state == "REAL_VULNERABILITY":
+            t_patch = time.perf_counter()
             patch_client = build_llm_client(provider=provider, role="patch")
             patch_dict = generate_patch(root, slc, verdict, patch_client).to_dict()
+            stage_timings["patch"] = round((time.perf_counter() - t_patch) * 1000.0, 2)
 
         pr_rep = build_pr_report(verdicts=[verdict], slices=[slc], patches=[patch_dict] if patch_dict else [])
 
-    summary = _build_summary(verdict, patch_dict)
-    compliance = get_compliance_info(str(verdict.get("cwe") or cwe))
+    summary = _build_summary(verdict, patch_dict, slc)
+    has_finding = bool(summary["has_finding"])
+    compliance = get_compliance_info(str(verdict.get("cwe") or "")) if has_finding else {"owasp": "", "nist": ""}
+    finding_location = f"{slc['path']}:{slc['line']}" if has_finding else None
+    cached_flag = bool(verdict.get("cache_hit", False))
     return {
-        "language": language, "slice": slc, "verdict": verdict, "patch": patch_dict,
-        "summary": summary, "plain_english": summary, "compliance": compliance,
-        "pr_markdown": pr_rep.markdown_body, "should_block": pr_rep.should_block,
+        "language": language,
+        "scope_label": scope_label,
+        "ui_state": ui_state,
+        "has_finding": has_finding,
+        "finding_location": finding_location,
+        "slice": slc,
+        "verdict": verdict,
+        "patch": patch_dict,
+        "summary": summary,
+        "plain_english": summary,
+        "compliance": compliance,
+        "compliance_disclaimer": COMPLIANCE_DISCLAIMER,
+        "pr_markdown": pr_rep.markdown_body,
+        "should_block": pr_rep.should_block,
+        "stage_timings_ms": stage_timings,
+        "cached": cached_flag,
+        "injection_eval": _load_injection_eval(),
         "total_ms": round((time.perf_counter() - started) * 1000.0, 2),
     }
 
@@ -2166,25 +2519,48 @@ def _get_status() -> Dict[str, Any]:
     t = build_llm_client(role="triage")
     p = build_llm_client(role="patch")
     return {
-        "provider": t.provider, "triage_model": t.model, "patch_model": p.model,
+        "provider": t.provider,
+        "triage_model": t.model,
+        "patch_model": p.model,
         "api_key_configured": bool(getattr(t, "api_key", "")),
+        "webhook_enabled": is_webhook_enabled(),
     }
+
+
+def _add_security_headers(handler: BaseHTTPRequestHandler) -> None:
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("X-Frame-Options", "DENY")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    handler.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    handler.send_header(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    )
 
 
 class PlaygroundHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
+    def _client_ip(self) -> str:
+        return self.client_address[0] if self.client_address else "unknown"
+
     def _send_json(self, code: int, body: Dict[str, Any]) -> None:
         raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        _add_security_headers(self)
         self.end_headers()
         self.wfile.write(raw)
 
     def _read_json(self) -> Dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            raise ValueError("Invalid Content-Length header.")
         if length <= 0 or length > MAX_BODY_BYTES:
             raise ValueError("Invalid request size.")
         data = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -2199,6 +2575,7 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            _add_security_headers(self)
             self.end_headers()
             self.wfile.write(raw)
             return
@@ -2206,6 +2583,10 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             self._send_json(200, _get_status()); return
         if path == "/api/github-action":
             self._send_json(200, {"yaml": GITHUB_ACTION_YAML}); return
+        if path == "/api/injection-eval":
+            self._send_json(200, _load_injection_eval()); return
+        if path == "/api/benchmark-artifacts":
+            self._send_json(200, _load_benchmark_artifacts()); return
         if path == "/api/analytics":
             self._send_json(200, HISTORY_STORE.analytics()); return
         if path == "/api/history":
@@ -2223,6 +2604,12 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
+        ip = self._client_ip()
+        if not RATE_LIMITER.allow(ip):
+            self._send_json(429, {"error": "Rate limit exceeded. Please wait a moment and try again."}); return
+        heavy_paths = {"/api/analyze", "/api/recheck", "/api/audit-url", "/api/upload", "/api/scan-github", "/api/benchmark"}
+        if path in heavy_paths and not SCAN_RATE_LIMITER.allow(ip):
+            self._send_json(429, {"error": "Scan rate limit exceeded (max 15/min). Please wait and retry."}); return
         try:
             if path == "/api/history/clear":
                 HISTORY_STORE.clear(); self._send_json(200, {"ok": True}); return
@@ -2231,7 +2618,7 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             if path == "/api/analyze":
                 res = analyze_snippet(payload)
                 HISTORY_STORE.record(
-                    kind="code", target=res["slice"]["path"], language=res["language"],
+                    kind="code", target=res["finding_location"] or res["slice"]["path"], language=res["language"],
                     verdict=res["verdict"]["verdict"], cvss=res["verdict"]["cvss_estimate"],
                     cwe=res["verdict"]["cwe"], headline=res["summary"]["headline"],
                     latency_ms=res["total_ms"], payload=res,
@@ -2264,6 +2651,7 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             if path == "/api/upload":
                 files = extract_uploaded_files(str(payload.get("filename", "")), str(payload.get("content_b64", "")))
                 res = scan_file_bundle(files, f"UPLOAD • {payload.get('filename', 'file')}")
+                res["scope_label"] = "AI-only review / lightweight static patterns + OSV.dev SCA, no Semgrep scanner rules"
                 issues = len(res["sca_findings"]) + sum(1 for f in res["file_results"] if f["signals_count"] > 0)
                 HISTORY_STORE.record(
                     kind="upload", target=str(payload.get("filename", "upload")),
@@ -2277,6 +2665,7 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
                 info, files = fetch_github_target(str(payload.get("url", "")))
                 label = f"GITHUB • {info['owner']}/{info['repo']}"
                 res = scan_file_bundle(files, label)
+                res["scope_label"] = "AI-only review / lightweight static patterns + OSV.dev SCA, no Semgrep scanner rules"
                 issues = len(res["sca_findings"]) + sum(1 for f in res["file_results"] if f["signals_count"] > 0)
                 HISTORY_STORE.record(
                     kind="github", target=f"{info['owner']}/{info['repo']}",
@@ -2295,21 +2684,29 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"content": content, "content_type": ctype, "filename": fname}); return
 
             if path == "/api/notify-webhook":
+                provided_secret = self.headers.get("X-VulnGuard-Secret", "") or str(payload.get("secret", ""))
                 out = send_webhook_alert(
                     webhook_url=str(payload.get("webhook_url", "")),
                     summary_text=str(payload.get("summary_text", "")),
                     cvss=float(payload.get("cvss", 0.0)),
+                    provided_secret=provided_secret,
                 )
                 self._send_json(200, out); return
 
             if path == "/api/benchmark":
+                # Studio button strictly runs the tune split only (never touches final).
                 rep = run_live_benchmark(
                     provider=str(payload.get("provider", "mock")),
                     mode=str(payload.get("mode", "adaptive")),
+                    split="tune",
+                    purpose="tune",
+                    allow_final=False,
                 )
                 self._send_json(200, rep); return
 
             self._send_json(404, {"error": "Not found"})
+        except PermissionError as exc:
+            self._send_json(403, {"error": f"PermissionError: {exc}"})
         except Exception as exc:
             self._send_json(400, {"error": f"{type(exc).__name__}: {exc}"})
 
