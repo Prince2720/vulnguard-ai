@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 data/targets/
 data/triage_cache.json
+data/studio_history.db
+data/studio_history.db-*
 out/
 .pytest_cache/
 .ruff_cache/
