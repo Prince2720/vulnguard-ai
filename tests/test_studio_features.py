@@ -164,6 +164,49 @@ class TestStudioFeatures(unittest.TestCase):
         self.assertEqual(info["owner"], "o")
         self.assertEqual(files[0][0], "app.py")
 
+    def test_github_recursive_tree_skips_unsafe_and_scans_subdirs(self):
+        from unittest import mock
+
+        tree_payload = json.dumps({
+            "tree": [
+                {"path": "requirements.txt", "type": "blob", "size": 50},
+                {"path": "app/main.py", "type": "blob", "size": 120},
+                {"path": "demo.mp4", "type": "blob", "size": 19_000_000},
+                {"path": "node_modules/pkg/index.js", "type": "blob", "size": 100},
+                {"path": "../evil.py", "type": "blob", "size": 50},
+                {"path": "tests/test_app.py", "type": "blob", "size": 80},
+            ]
+        }).encode("utf-8")
+
+        class FakeResp:
+            def __init__(self, body: bytes) -> None:
+                self._body = body
+
+            def read(self, _n: int = -1) -> bytes:
+                return self._body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+        def fake_urlopen(req, timeout=12.0):
+            u = req.full_url if hasattr(req, "full_url") else str(req)
+            if "/git/trees/HEAD" in u:
+                return FakeResp(tree_payload)
+            return FakeResp(b"def ok(): return 1\n")
+
+        with mock.patch("vulnguard.studio_features.urllib.request.urlopen", side_effect=fake_urlopen):
+            _info, files = fetch_github_target("https://github.com/Prince2720/guardrail-agents")
+        names = [n for n, _ in files]
+        self.assertIn("requirements.txt", names)
+        self.assertIn("app/main.py", names)
+        self.assertIn("tests/test_app.py", names)
+        self.assertNotIn("demo.mp4", names)
+        self.assertNotIn("node_modules/pkg/index.js", names)
+        self.assertNotIn("../evil.py", names)
+
     def test_webhook_cvss_gate_and_ssrf_block(self):
         from unittest import mock
 

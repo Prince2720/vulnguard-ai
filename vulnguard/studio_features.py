@@ -764,12 +764,35 @@ def safe_git_clone(raw_url: str, dest_dir: str | Path, timeout: float = 30.0) ->
         raise RuntimeError(f"git clone failed: {(proc.stderr or proc.stdout)[:300]}")
 
 
+MAX_GITHUB_CODE_FILES = 30
+_SKIP_GITHUB_DIRS = frozenset({
+    ".git", "node_modules", "venv", ".venv", "__pycache__", "dist", "build", ".mypy_cache", ".pytest_cache",
+})
+
+
+def _is_safe_github_relpath(rel_path: str) -> bool:
+    rel = (rel_path or "").replace("\\", "/")
+    if not rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
+        return False
+    parts = [pt for pt in rel.split("/") if pt]
+    if not parts or ".." in parts or len(parts) > MAX_ZIP_DEPTH:
+        return False
+    if any(pt in _SKIP_GITHUB_DIRS for pt in parts[:-1]):
+        return False
+    return True
+
+
+def _is_manifest_path(rel_path: str) -> bool:
+    name = Path(rel_path).name.lower()
+    return (name.startswith("requirements") and name.endswith(".txt")) or name == "pyproject.toml"
+
+
 def fetch_github_target(
     raw_url: str,
     timeout: float = 12.0,
     http_get: Optional[Callable[[str, float], bytes]] = None,
 ) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
-    """Fetch public GitHub file(s) and top-level manifests safely (no git clone)."""
+    """Fetch public GitHub file(s) recursively (manifests + up to 30 code files, zero cloning)."""
     info = parse_github_url(raw_url)
 
     def _get(url: str, t: float) -> bytes:
@@ -784,43 +807,101 @@ def fetch_github_target(
     files: List[Tuple[str, str]] = []
 
     if info["kind"] == "blob":
-        raw_endpoint = f"https://raw.githubusercontent.com/{info['owner']}/{info['repo']}/{info['ref']}/{info['path']}"
+        quoted = urllib.parse.quote(info["path"], safe="/")
+        raw_endpoint = f"https://raw.githubusercontent.com/{info['owner']}/{info['repo']}/{info['ref']}/{quoted}"
         text = getter(raw_endpoint, timeout).decode("utf-8", errors="replace")
         files.append((info["path"], text))
         return info, files
 
-    api_url = f"https://api.github.com/repos/{info['owner']}/{info['repo']}/contents"
-    listing = json.loads(getter(api_url, timeout).decode("utf-8", errors="replace"))
-    if not isinstance(listing, list):
-        raise ValueError("Unexpected GitHub repository response.")
+    manifests: List[Tuple[str, str]] = []
+    primary_code: List[Tuple[str, str]] = []
+    test_code: List[Tuple[str, str]] = []
+    code_exts = {".py", ".sql", ".js", ".ts", ".jsx", ".tsx", ".php", ".java", ".go", ".rb"}
 
-    # Prioritize dependency manifests first, then up to 5 top-level code files.
-    manifests = []
-    code_items = []
-    for entry in listing:
-        if not isinstance(entry, dict) or entry.get("type") != "file":
-            continue
-        name = str(entry.get("name", ""))
-        dl_url = str(entry.get("download_url", ""))
-        if not dl_url.startswith("https://raw.githubusercontent.com/"):
-            continue
-        size = int(entry.get("size", 0))
-        if size > MAX_ZIP_FILE_BYTES:
-            continue
-        if name.lower() in {"requirements.txt", "pyproject.toml"}:
-            manifests.append((name, dl_url))
-        elif Path(name).suffix.lower() in {".py", ".sql", ".js", ".ts", ".php", ".go"}:
-            code_items.append((name, dl_url))
+    # Primary strategy: recursive git tree (single API call, scans subdirectories, skips videos/binaries).
+    used_tree = False
+    if http_get is None:
+        try:
+            tree_url = f"https://api.github.com/repos/{info['owner']}/{info['repo']}/git/trees/HEAD?recursive=1"
+            tree_req = urllib.request.Request(
+                tree_url,
+                headers={"User-Agent": "VulnGuard-AI-Studio/1.0", "Accept": "application/vnd.github+json"},
+            )
+            with urllib.request.urlopen(tree_req, timeout=timeout) as resp:
+                tree_data = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8", errors="replace"))
+            tree_entries = tree_data.get("tree") if isinstance(tree_data, dict) else None
+            if isinstance(tree_entries, list):
+                used_tree = True
+                for entry in tree_entries:
+                    if not isinstance(entry, dict) or entry.get("type") != "blob":
+                        continue
+                    rel = str(entry.get("path", ""))
+                    if not _is_safe_github_relpath(rel):
+                        continue
+                    size = int(entry.get("size", 0) or 0)
+                    if size <= 0 or size > MAX_ZIP_FILE_BYTES:
+                        continue
+                    quoted = urllib.parse.quote(rel, safe="/")
+                    dl_url = f"https://raw.githubusercontent.com/{info['owner']}/{info['repo']}/HEAD/{quoted}"
+                    if _is_manifest_path(rel):
+                        manifests.append((rel, dl_url))
+                    elif Path(rel).suffix.lower() in code_exts:
+                        low_parts = {pt.lower() for pt in rel.split("/")[:-1]}
+                        if low_parts & {"test", "tests", "spec", "examples", "docs"}:
+                            test_code.append((rel, dl_url))
+                        else:
+                            primary_code.append((rel, dl_url))
+        except Exception:
+            used_tree = False
 
-    for name, dl_url in (manifests + code_items[:5]):
+    # Fallback: top-level /contents listing (also preserves compatibility with simple mock tests).
+    if not used_tree:
+        api_url = f"https://api.github.com/repos/{info['owner']}/{info['repo']}/contents"
+        listing = json.loads(getter(api_url, timeout).decode("utf-8", errors="replace"))
+        if not isinstance(listing, list):
+            raise ValueError("Unexpected GitHub repository response.")
+        for entry in listing:
+            if not isinstance(entry, dict) or entry.get("type") != "file":
+                continue
+            name = str(entry.get("name", ""))
+            dl_url = str(entry.get("download_url", ""))
+            if not dl_url.startswith("https://raw.githubusercontent.com/"):
+                continue
+            size = int(entry.get("size", 0) or 0)
+            if size > MAX_ZIP_FILE_BYTES:
+                continue
+            if _is_manifest_path(name):
+                manifests.append((name, dl_url))
+            elif Path(name).suffix.lower() in code_exts:
+                primary_code.append((name, dl_url))
+
+    targets = manifests[:10] + (primary_code + test_code)[:MAX_GITHUB_CODE_FILES]
+    if not targets:
+        raise ValueError("No supported code or dependency files found in repository.")
+
+    def _fetch_one(item: Tuple[str, str]) -> Optional[Tuple[str, str]]:
+        rel, dl_url = item
         try:
             text = getter(dl_url, timeout).decode("utf-8", errors="replace")
-            files.append((name, text))
+            return (rel, text)
         except Exception:
-            continue
+            return None
+
+    if len(targets) > 1 and http_get is None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for out in pool.map(_fetch_one, targets):
+                if out is not None:
+                    files.append(out)
+    else:
+        for item in targets:
+            out = _fetch_one(item)
+            if out is not None:
+                files.append(out)
 
     if not files:
-        raise ValueError("No supported top-level code or dependency files found in repository root.")
+        raise ValueError("Could not download any supported code or dependency files from repository.")
     return info, files
 
 

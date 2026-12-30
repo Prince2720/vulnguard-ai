@@ -903,7 +903,7 @@ HTML_PAGE = r"""<!doctype html>
                 <input id="ghInput" class="url-input" placeholder="https://github.com/owner/repo" value="https://github.com/Prince2720/vulnguard-ai">
               </div>
               <div class="url-note">
-                Reads top-level dependency manifests (<code>requirements.txt</code> / <code>pyproject.toml</code> for OSV.dev SCA) plus up to 5 code files — or a specific <code>/blob/...</code> file — with zero local cloning. Scope: AI-only review / lightweight static patterns, no Semgrep scanner rules.
+                Scans dependency manifests (<code>requirements*.txt</code> / <code>pyproject.toml</code> for OSV.dev SCA) plus up to 30 code files across subdirectories — skipping binaries/videos, with zero local cloning — or a specific <code>/blob/...</code> file. Scope: lightweight static patterns + OSV.dev SCA, no Semgrep scanner rules.
               </div>
             </div>
             <button type="button" class="cta-btn" id="runGhBtn"><span id="runGhLabel">Scan GitHub Target</span></button>
@@ -1728,12 +1728,22 @@ HTML_PAGE = r"""<!doctype html>
       $("latencyTag").textContent = `${Math.round(data.total_ms || 0)} ms`; $("latencyTag").classList.remove("hidden");
 
       const hero = $("multiHero"); hero.className = "verdict-hero";
+      const fileCount = (data.file_results || []).length;
+      const manifestCount = (data.manifest_files || []).length;
       const totalIssues = (data.sca_findings || []).length + (data.file_results || []).filter(f => f.signals_count > 0).length;
-      hero.classList.add(totalIssues > 0 ? "v-tp" : "v-fp");
-      $("multiIcon").textContent = totalIssues > 0 ? "!" : "✓";
+      if (totalIssues > 0) {
+        hero.classList.add("v-tp"); $("multiIcon").textContent = "!";
+        $("multiTitle").textContent = `${totalIssues} file(s)/package(s) need attention`;
+      } else if (fileCount === 0 && manifestCount === 0) {
+        hero.classList.add("v-rev"); $("multiIcon").textContent = "?";
+        $("multiTitle").textContent = "No supported code or manifest files found";
+      } else {
+        hero.classList.add("v-fp"); $("multiIcon").textContent = "✓";
+        $("multiTitle").textContent = "No static risks detected";
+      }
       $("multiEyebrow").textContent = data.source_label || "PROJECT SCAN";
-      $("multiTitle").textContent = totalIssues > 0 ? `${totalIssues} file(s)/package(s) need attention` : "No static risks detected";
-      $("multiSub").textContent = `Scanned ${(data.file_results || []).length} code file(s)` + (data.sca_error ? ` • SCA note: ${data.sca_error}` : ` • ${(data.sca_findings || []).length} dependency advisory(ies)`);
+      const manPart = manifestCount > 0 ? ` • ${manifestCount} manifest(s)` : "";
+      $("multiSub").textContent = `Scanned ${fileCount} code file(s)${manPart}` + (data.sca_error ? ` • SCA note: ${data.sca_error}` : ` • ${(data.sca_findings || []).length} dependency advisory(ies)`);
 
       const scaWrap = $("scaWrap");
       const scaList = $("scaList"); scaList.innerHTML = "";
@@ -2487,18 +2497,27 @@ def apply_patch_and_recheck(payload: Dict[str, Any]) -> Dict[str, Any]:
 def scan_file_bundle(files: Sequence[Tuple[str, str]], source_label: str) -> Dict[str, Any]:
     started = time.perf_counter()
     file_results: List[Dict[str, Any]] = []
+    manifest_files: List[str] = []
     with tempfile.TemporaryDirectory(prefix="vulnguard_bundle_") as td:
         root = Path(td)
         for rel, txt in files:
             lang = detect_language(txt, rel)
-            if Path(rel).name.lower() in {"requirements.txt", "pyproject.toml"}:
+            base_low = Path(rel).name.lower()
+            if (base_low.startswith("requirements") and base_low.endswith(".txt")) or base_low == "pyproject.toml":
+                manifest_files.append(rel)
                 continue
             signals: List[str] = []
             if lang == "python":
-                p = root / Path(rel).name
+                safe_rel = rel.replace("\\", "/").lstrip("/")
+                p = (root / safe_rel).resolve()
+                try:
+                    p.relative_to(root.resolve())
+                except ValueError:
+                    continue
+                p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(txt, encoding="utf-8")
                 slc = RepoSlicer(root).slice_finding(
-                    Finding("b", "py.check", p.name, 1, 1, "WARNING", "", "")
+                    Finding("b", "py.check", safe_rel, 1, 1, "WARNING", "", "")
                 )
                 if slc.taint.unparameterized_sink:
                     signals.append(f"Unparameterized sink(s): {', '.join(slc.taint.sinks)}")
@@ -2515,6 +2534,7 @@ def scan_file_bundle(files: Sequence[Tuple[str, str]], source_label: str) -> Dic
     return {
         "source_label": source_label,
         "file_results": file_results,
+        "manifest_files": manifest_files,
         "sca_findings": sca_findings,
         "sca_error": sca_error,
         "total_ms": round((time.perf_counter() - started) * 1000.0, 2),
