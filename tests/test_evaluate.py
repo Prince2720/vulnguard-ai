@@ -43,10 +43,15 @@ class TestEvaluate(unittest.TestCase):
         self.assertEqual((m.tp, m.fp, m.fn, m.tn), (2, 1, 0, 3))
         self.assertAlmostEqual(m.precision, 0.6667, places=4)
         self.assertEqual(m.recall, 1.0)
-        self.assertAlmostEqual(m.false_positive_rate, 0.3333, places=4)
+        # Corrected exact formulas: FPR = FP/(FP+TN) = 1/4 = 0.25; FDR = FP/(TP+FP) = 1/3 = 0.3333
+        self.assertAlmostEqual(m.false_positive_rate, 0.25, places=4)
+        self.assertAlmostEqual(m.false_discovery_rate, 0.3333, places=4)
+        self.assertAlmostEqual(m.fp_suppression, 0.75, places=4)
         self.assertEqual(m.fp_suppression_yield, 0.75)
         self.assertEqual(m.recall_retention, 1.0)
+        self.assertEqual(m.coverage, 1.0)
         self.assertEqual(m.latency_mean_ms, 300.0)
+        self.assertEqual(m.latency_median_ms, 300.0)
         self.assertEqual(m.latency_p95_ms, 500.0)
 
     def test_needs_review_counted_as_alert(self):

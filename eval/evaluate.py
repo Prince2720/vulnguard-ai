@@ -1,19 +1,15 @@
 """Reproducible evaluation harness for VulnGuard-AI.
 
-Compares predicted TRUE_POSITIVE findings (raw Semgrep OR post-triage
-VulnGuard-AI output) against a labeled ground-truth CSV to measure:
-- Precision, Recall, F1, False-Positive Rate
-- Optional FP Suppression Yield and Recall Retention vs. a raw scanner baseline
-- Optional latency mean and p95 (if ``latency_ms`` column is present)
-
-Ground-truth CSV format (minimum columns):
-    finding_id,label
-    (label must be one of: TP, FP, TRUE_POSITIVE, FALSE_POSITIVE, 1, 0)
-
-Prediction CSV format (minimum columns):
-    finding_id,verdict   (verdict: TRUE_POSITIVE/FALSE_POSITIVE/NEEDS_REVIEW/TP/FP)
-    If ``verdict`` is absent, every row is treated as a predicted TRUE_POSITIVE
-    (useful for evaluating raw ``vulnguard.scanner`` candidate CSVs).
+Delegates all calculations to ``vulnguard.metrics`` (single source of truth):
+- precision            = TP / (TP + FP)
+- recall               = TP / (TP + FN)
+- f1                   = 2 * P * R / (P + R)
+- false_positive_rate  = FP / (FP + TN)   (NOT 1 - precision)
+- false_discovery_rate = FP / (TP + FP)
+- fp_suppression       = TN / (TN + FP)
+- coverage             = decisive / total
+- Three UNSURE views: flagged, dismissed, excluded
+- Wilson 95% confidence intervals
 """
 
 from __future__ import annotations
@@ -21,14 +17,15 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
-import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-TP_TOKENS = frozenset({"TP", "TRUE_POSITIVE", "TRUE", "1", "YES"})
-FP_TOKENS = frozenset({"FP", "FALSE_POSITIVE", "FALSE", "0", "NO"})
+from vulnguard.metrics import (
+    compute_all_views,
+    normalize_prediction,
+    normalize_truth,
+)
 
 
 @dataclass
@@ -44,33 +41,23 @@ class EvalMetrics:
     recall: float
     f1: float
     false_positive_rate: float
-    fp_suppression_yield: Optional[float] = None
-    recall_retention: Optional[float] = None
+    false_discovery_rate: float
+    fp_suppression: float
+    fp_suppression_yield: Optional[float]
+    recall_retention: Optional[float]
+    coverage: float
+    unsure_rate: float
+    precision_ci: Dict[str, Any] = field(default_factory=dict)
+    recall_ci: Dict[str, Any] = field(default_factory=dict)
+    false_positive_rate_ci: Dict[str, Any] = field(default_factory=dict)
+    fp_suppression_ci: Dict[str, Any] = field(default_factory=dict)
+    views: Dict[str, Any] = field(default_factory=dict)
     latency_mean_ms: Optional[float] = None
+    latency_median_ms: Optional[float] = None
     latency_p95_ms: Optional[float] = None
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-
-def _normalize_label(raw: str) -> str:
-    val = (raw or "").strip().upper()
-    if val in TP_TOKENS:
-        return "TP"
-    if val in FP_TOKENS:
-        return "FP"
-    raise ValueError(f"Unrecognized ground-truth label: {raw!r}")
-
-
-def _normalize_verdict(raw: str) -> str:
-    val = (raw or "").strip().upper()
-    if val in TP_TOKENS:
-        return "TP"
-    if val in FP_TOKENS:
-        return "FP"
-    if val in {"NEEDS_REVIEW", "REVIEW", "UNKNOWN"}:
-        return "NEEDS_REVIEW"
-    raise ValueError(f"Unrecognized prediction verdict: {raw!r}")
 
 
 def load_ground_truth(csv_path: str | Path) -> Dict[str, str]:
@@ -79,7 +66,7 @@ def load_ground_truth(csv_path: str | Path) -> Dict[str, str]:
         reader = csv.DictReader(f)
         for row in reader:
             fid = row["finding_id"].strip()
-            labels[fid] = _normalize_label(row["label"])
+            labels[fid] = normalize_truth(row["label"])
     return labels
 
 
@@ -92,22 +79,10 @@ def load_predictions(csv_path: str | Path) -> Tuple[Dict[str, str], List[float]]
         has_latency = reader.fieldnames is not None and "latency_ms" in reader.fieldnames
         for row in reader:
             fid = row["finding_id"].strip()
-            preds[fid] = _normalize_verdict(row["verdict"]) if has_verdict else "TP"
+            preds[fid] = normalize_prediction(row["verdict"]) if has_verdict else "TP"
             if has_latency and row.get("latency_ms", "").strip():
                 latencies.append(float(row["latency_ms"]))
     return preds, latencies
-
-
-def _safe_div(num: float, den: float) -> float:
-    return round(num / den, 4) if den > 0 else 0.0
-
-
-def _percentile(values: Sequence[float], pct: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = max(0, min(len(ordered) - 1, math.ceil((pct / 100.0) * len(ordered)) - 1))
-    return round(ordered[idx], 2)
 
 
 def compute_metrics(
@@ -116,78 +91,65 @@ def compute_metrics(
     latencies_ms: Optional[Sequence[float]] = None,
     baseline_predictions: Optional[Dict[str, str]] = None,
 ) -> EvalMetrics:
-    tp = fp = fn = tn = needs_review = missing = 0
-    for fid, truth in ground_truth.items():
-        if fid not in predictions:
-            missing += 1
-            pred = "FP"
-        else:
-            pred = predictions[fid]
-
-        if pred == "NEEDS_REVIEW":
-            needs_review += 1
-            # Treat unresolved NEEDS_REVIEW as non-suppressed alert for conservative FP tracking.
-            pred = "TP"
-
-        if truth == "TP" and pred == "TP":
-            tp += 1
-        elif truth == "FP" and pred == "TP":
-            fp += 1
-        elif truth == "TP" and pred == "FP":
-            fn += 1
-        elif truth == "FP" and pred == "FP":
-            tn += 1
-
-    precision = _safe_div(tp, tp + fp)
-    recall = _safe_div(tp, tp + fn)
-    f1 = _safe_div(2 * precision * recall, precision + recall)
-    fpr = _safe_div(fp, tp + fp)
+    res = compute_all_views(ground_truth, predictions, latencies_ms=latencies_ms)
+    c = res["counts"]
+    lat = res["latency"]
 
     fp_suppression_yield: Optional[float] = None
     recall_retention: Optional[float] = None
     if baseline_predictions is not None:
-        base = compute_metrics(ground_truth, baseline_predictions)
-        if base.fp > 0:
-            fp_suppression_yield = round((base.fp - fp) / base.fp, 4)
-        if base.tp > 0:
-            recall_retention = round(tp / base.tp, 4)
-
-    lat_mean: Optional[float] = None
-    lat_p95: Optional[float] = None
-    if latencies_ms:
-        lat_mean = round(sum(latencies_ms) / len(latencies_ms), 2)
-        lat_p95 = _percentile(latencies_ms, 95)
+        base = compute_all_views(ground_truth, baseline_predictions)
+        base_fp = base["counts"]["fp"]
+        base_tp = base["counts"]["tp"]
+        if base_fp > 0:
+            fp_suppression_yield = round((base_fp - c["fp"]) / base_fp, 4)
+        if base_tp > 0:
+            recall_retention = round(c["tp"] / base_tp, 4)
 
     return EvalMetrics(
-        total_labeled=len(ground_truth),
-        tp=tp,
-        fp=fp,
-        fn=fn,
-        tn=tn,
-        needs_review=needs_review,
-        missing_predictions=missing,
-        precision=precision,
-        recall=recall,
-        f1=f1,
-        false_positive_rate=fpr,
+        total_labeled=res["n"],
+        tp=c["tp"],
+        fp=c["fp"],
+        fn=c["fn"],
+        tn=c["tn"],
+        needs_review=c["unsure"],
+        missing_predictions=res["missing"],
+        precision=res["precision"],
+        recall=res["recall"],
+        f1=res["f1"],
+        false_positive_rate=res["false_positive_rate"],
+        false_discovery_rate=res["false_discovery_rate"],
+        fp_suppression=res["fp_suppression"],
         fp_suppression_yield=fp_suppression_yield,
         recall_retention=recall_retention,
-        latency_mean_ms=lat_mean,
-        latency_p95_ms=lat_p95,
+        coverage=res["coverage"],
+        unsure_rate=res["unsure_rate"],
+        precision_ci=res["precision_ci"],
+        recall_ci=res["recall_ci"],
+        false_positive_rate_ci=res["false_positive_rate_ci"],
+        fp_suppression_ci=res["fp_suppression_ci"],
+        views=res["views"],
+        latency_mean_ms=lat["mean_ms"] if lat["n"] > 0 else None,
+        latency_median_ms=lat["median_ms"] if lat["n"] > 0 else None,
+        latency_p95_ms=lat["p95_ms"] if lat["n"] > 0 else None,
     )
 
 
 def format_report(metrics: EvalMetrics) -> str:
+    p_ci = metrics.precision_ci
+    r_ci = metrics.recall_ci
+    s_ci = metrics.fp_suppression_ci
     lines = [
-        f"Labeled findings     : {metrics.total_labeled}",
-        f"TP / FP / FN / TN    : {metrics.tp} / {metrics.fp} / {metrics.fn} / {metrics.tn}",
-        f"Precision            : {metrics.precision:.4f}",
-        f"Recall               : {metrics.recall:.4f}",
+        f"Labeled findings     : n = {metrics.total_labeled}",
+        f"TP/FP/TN/FN (flagged): {metrics.tp} / {metrics.fp} / {metrics.tn} / {metrics.fn} (UNSURE={metrics.needs_review})",
+        f"Precision            : {metrics.precision:.4f} (95% CI [{p_ci.get('low', 0):.4f}, {p_ci.get('high', 0):.4f}])",
+        f"Recall               : {metrics.recall:.4f} (95% CI [{r_ci.get('low', 0):.4f}, {r_ci.get('high', 0):.4f}])",
         f"F1                   : {metrics.f1:.4f}",
-        f"False-Positive Rate  : {metrics.false_positive_rate:.4f}",
+        f"False-Positive Rate  : {metrics.false_positive_rate:.4f} (FP/(FP+TN))",
+        f"False-Discovery Rate : {metrics.false_discovery_rate:.4f} (FP/(TP+FP))",
+        f"FP Suppression       : {metrics.fp_suppression:.4f} (TN/(TN+FP), 95% CI [{s_ci.get('low', 0):.4f}, {s_ci.get('high', 0):.4f}])",
+        f"Coverage / UNSURE    : {metrics.coverage:.4f} / {metrics.unsure_rate:.4f}",
     ]
-    if metrics.needs_review:
-        lines.append(f"Needs review         : {metrics.needs_review} (counted conservatively as alerts)")
     if metrics.missing_predictions:
         lines.append(f"Missing predictions  : {metrics.missing_predictions}")
     if metrics.fp_suppression_yield is not None:
@@ -195,7 +157,7 @@ def format_report(metrics: EvalMetrics) -> str:
     if metrics.recall_retention is not None:
         lines.append(f"Recall Retention     : {metrics.recall_retention:.4f}")
     if metrics.latency_mean_ms is not None:
-        lines.append(f"Latency mean / p95   : {metrics.latency_mean_ms:.2f} ms / {metrics.latency_p95_ms:.2f} ms")
+        lines.append(f"Latency med/mean/p95 : {metrics.latency_median_ms:.2f} / {metrics.latency_mean_ms:.2f} / {metrics.latency_p95_ms:.2f} ms")
     return "\n".join(lines)
 
 
