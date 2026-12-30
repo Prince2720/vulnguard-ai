@@ -97,6 +97,44 @@ class TestStudioFeatures(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", html_doc)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html_doc)
 
+    def test_export_bundle_handles_multi_zip_and_github_scans_with_escaping(self):
+        multi_item = {
+            "kind": "multi",
+            "data": {
+                "source_label": "UPLOAD • demo.zip",
+                "scope_label": "Lightweight static patterns + OSV.dev SCA",
+                "sca_findings": [
+                    {
+                        "package": "pyjwt",
+                        "installed_version": "2.8.0",
+                        "cve_ids": ["CVE-2026-102268"],
+                        "cvss_score": 9.5,
+                        "summary": "Key confusion <img src=x onerror=alert(1)>",
+                        "recommended_upgrade": "pyjwt>=2.14.0",
+                    }
+                ],
+                "file_results": [
+                    {"path": "app/auth.py", "language": "python", "signals_count": 1, "signals": ["dynamic_eval"]},
+                    {"path": "app/ok.py", "language": "python", "signals_count": 0, "signals": []},
+                ],
+            },
+        }
+        share, _, _ = build_export_bundle([multi_item], tone="executive", fmt="share")
+        self.assertIn("UPLOAD • demo.zip", share)
+        self.assertIn("pyjwt==2.8.0", share)
+        self.assertIn("CVE-2026-102268", share)
+
+        md, _, _ = build_export_bundle([multi_item], tone="developer", fmt="markdown")
+        self.assertIn("Dependency Vulnerabilities (OSV.dev)", md)
+        self.assertIn("pyjwt>=2.14.0", md)
+        self.assertIn("app/auth.py", md)
+
+        html_doc, _, _ = build_export_bundle([multi_item], tone="compliance", fmt="html")
+        self.assertIn("Print / Save as PDF", html_doc)
+        self.assertIn("CVE-2026-102268", html_doc)
+        self.assertNotIn("<img src=x onerror=alert(1)>", html_doc)
+        self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html_doc)
+
     def test_upload_zip_blocks_zip_slip(self):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:

@@ -1290,7 +1290,7 @@ HTML_PAGE = r"""<!doctype html>
         </details>
         <details class="faq" open>
           <summary>How do I download or share a report?</summary>
-          <p>After any code or website check, use the export bar to switch tones (<strong>Executive</strong>, <strong>Developer</strong>, or <strong>Compliance</strong>) and export as <strong>PDF / Print</strong>, <strong>Markdown</strong>, <strong>JSON</strong>, or a copy-paste <strong>Share Summary</strong> for Slack, Email, or WhatsApp. You can also export your full history as one combined report.</p>
+          <p>After any code, website URL, ZIP upload, or GitHub scan, use the export bar to switch tones (<strong>Executive</strong>, <strong>Developer</strong>, or <strong>Compliance</strong>) and export as <strong>PDF / Print</strong>, <strong>Markdown</strong>, <strong>JSON</strong>, or a copy-paste <strong>Share Summary</strong> for Slack, Email, or WhatsApp. You can also export your full history as one combined report.</p>
         </details>
         <details class="faq" open>
           <summary>Can attackers trick the AI using code comments?</summary>
@@ -1385,7 +1385,7 @@ HTML_PAGE = r"""<!doctype html>
     function showPane(name) {
       ["emptyState", "loadingState", "codeResultState", "urlResultState", "multiResultState"].forEach(id => $(id).classList.add("hidden"));
       $(name).classList.remove("hidden");
-      const showExp = (name === "codeResultState" || name === "urlResultState");
+      const showExp = (name === "codeResultState" || name === "urlResultState" || name === "multiResultState");
       $("exportBarWrap").classList.toggle("hidden", !showExp);
     }
 
@@ -1501,11 +1501,17 @@ HTML_PAGE = r"""<!doctype html>
       if (!currentData) return;
       const url = $("webhookUrl").value.trim();
       const secret = $("webhookSecret").value.trim();
-      const cvss = currentKind === "url" ? Number(currentData.max_cvss || 0) : Number(currentData.verdict.cvss_estimate || 0);
-      const loc = currentData.finding_location || (currentData.slice && currentData.slice.path) || "snippet";
+      const cvss = currentKind === "url"
+        ? Number(currentData.max_cvss || 0)
+        : currentKind === "multi"
+          ? Math.max(0, ...(currentData.sca_findings || []).map(s => Number(s.cvss_score || 0)))
+          : Number((currentData.verdict && currentData.verdict.cvss_estimate) || 0);
+      const loc = currentData.finding_location || (currentData.slice && currentData.slice.path) || currentData.source_label || "snippet";
       const text = currentKind === "url"
         ? `VulnGuard-AI Website Audit: ${currentData.final_url} scored Grade ${currentData.grade} (${currentData.score}/100, estimated).`
-        : `VulnGuard-AI Alert: ${currentData.summary.headline} (est. CVSS ${cvss.toFixed(1)}/10) — ${loc}`;
+        : currentKind === "multi"
+          ? `VulnGuard-AI Project Scan (${loc}): ${(currentData.sca_findings || []).length} dependency advisory(ies), ${(currentData.file_results || []).filter(f => f.signals_count > 0).length} flagged file(s) (max est. CVSS ${cvss.toFixed(1)}/10).`
+          : `VulnGuard-AI Alert: ${currentData.summary.headline} (est. CVSS ${cvss.toFixed(1)}/10) — ${loc}`;
       try {
         const res = await fetch("/api/notify-webhook", {
           method: "POST",

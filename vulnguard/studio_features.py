@@ -417,6 +417,22 @@ def build_export_bundle(
                     f"Grade {data.get('grade', '?')} ({data.get('score', 0)}/100, estimated) — "
                     f"{sum(1 for c in (data.get('checks') or []) if c.get('status') == 'fail')} critical gap(s)."
                 )
+            elif kind in {"multi", "upload", "github"}:
+                sca = data.get("sca_findings") or []
+                files = data.get("file_results") or []
+                flagged_files = [f for f in files if int(f.get("signals_count", 0) or 0) > 0]
+                label = data.get("source_label") or f"{kind.upper()} SCAN"
+                max_cvss = max((float(s.get("cvss_score", 0.0) or 0.0) for s in sca), default=0.0)
+                cvss_note = f", max CVSS {max_cvss:.1f}" if sca else ""
+                lines.append(
+                    f"- {label}: scanned {len(files)} file(s), "
+                    f"{len(flagged_files)} file(s) with static signals, "
+                    f"{len(sca)} dependency advisory(ies){cvss_note}."
+                )
+                for s in sca[:5]:
+                    ids = ", ".join(s.get("cve_ids") or []) or s.get("vuln_id", "advisory")
+                    upg = f" -> {s.get('recommended_upgrade')}" if s.get("recommended_upgrade") else ""
+                    lines.append(f"  * {s.get('package')}=={s.get('installed_version')} ({ids}, CVSS {s.get('cvss_score', 0)}){upg}")
             else:
                 v = data.get("verdict") or {}
                 s = data.get("summary") or {}
@@ -454,6 +470,51 @@ def build_export_bundle(
                     f"<h2>{html.escape(str(data.get('final_url') or data.get('url')))}</h2>"
                     f"<div class='score'>Grade <strong>{html.escape(str(data.get('grade','?')))}</strong> ({html.escape(str(data.get('score',0)))}/100) • HTTP {html.escape(str(data.get('status_code','')))}</div>"
                     f"<table><thead><tr><th>Control</th><th>Status</th><th>Severity</th><th>Details &amp; Fix</th></tr></thead><tbody>{checks_html}</tbody></table>"
+                    f"</section>"
+                )
+            elif kind in {"multi", "upload", "github"}:
+                sca = data.get("sca_findings") or []
+                files = data.get("file_results") or []
+                flagged_files = [f for f in files if int(f.get("signals_count", 0) or 0) > 0]
+                label = str(data.get("source_label") or f"{kind.upper()} SCAN")
+                sca_rows = "".join(
+                    f"<tr><td>{html.escape(str(s.get('package','')))}=={html.escape(str(s.get('installed_version','')))}</td>"
+                    f"<td>{html.escape(', '.join(str(x) for x in (s.get('cve_ids') or [])) or str(s.get('vuln_id','')))}</td>"
+                    f"<td class='st-{'fail' if float(s.get('cvss_score', 0) or 0) >= 7 else 'warn'}'>{html.escape(str(s.get('cvss_score', 0)))}</td>"
+                    f"<td>{html.escape(str(s.get('summary','')))}<br><strong>Upgrade:</strong> {html.escape(str(s.get('recommended_upgrade') or 'Check advisory'))}</td></tr>"
+                    for s in sca
+                )
+                sca_table = (
+                    f"<h3>Dependency Vulnerabilities (OSV.dev) — {len(sca)}</h3>"
+                    f"<table><thead><tr><th>Package</th><th>ID / CVE</th><th>CVSS</th><th>Summary &amp; Upgrade</th></tr></thead><tbody>{sca_rows}</tbody></table>"
+                    if sca else "<p>No dependency advisories reported.</p>"
+                )
+                shown_files = flagged_files if (tone_key == "executive" and flagged_files) else files
+                file_rows = "".join(
+                    f"<tr><td>{html.escape(str(f.get('path','')))}</td>"
+                    f"<td>{html.escape(str(f.get('language','')).upper())}</td>"
+                    f"<td class='st-{'fail' if int(f.get('signals_count',0) or 0) > 0 else 'pass'}'>{html.escape('REVIEW' if int(f.get('signals_count',0) or 0) > 0 else 'OK')}</td>"
+                    f"<td>{html.escape(' • '.join(str(x) for x in (f.get('signals') or [])) or 'No high-risk static patterns detected.')}</td></tr>"
+                    for f in shown_files
+                )
+                files_heading = (
+                    f"<h3>Flagged Code Files ({len(flagged_files)} of {len(files)})</h3>"
+                    if tone_key == "executive" and flagged_files
+                    else f"<h3>Scanned Code Files ({len(files)})</h3>"
+                )
+                files_table = (
+                    f"{files_heading}"
+                    f"<table><thead><tr><th>File</th><th>Lang</th><th>Status</th><th>Static Signals</th></tr></thead><tbody>{file_rows}</tbody></table>"
+                    if files else ""
+                )
+                sca_note = f" • SCA note: {html.escape(str(data.get('sca_error')))}" if data.get("sca_error") else ""
+                sections.append(
+                    f"<section class='card'>"
+                    f"<div class='eyebrow'>CHECK #{idx} • PROJECT / BUNDLE SCAN</div>"
+                    f"<h2>{html.escape(label)}</h2>"
+                    f"<div class='score'>Scanned <strong>{len(files)}</strong> code file(s) • <strong>{len(flagged_files)}</strong> flagged file(s) • <strong>{len(sca)}</strong> dependency advisory(ies){sca_note}</div>"
+                    f"<div class='meta'>{html.escape(str(data.get('scope_label') or 'Lightweight static patterns + OSV.dev SCA, no Semgrep scanner rules.'))}</div>"
+                    f"{sca_table}{files_table}"
                     f"</section>"
                 )
             else:
@@ -529,6 +590,33 @@ def build_export_bundle(
             ])
             for c in data.get("checks") or []:
                 md.append(f"| {c.get('title')} | {str(c.get('status','')).upper()} | {c.get('severity')} | {c.get('detail')} |")
+            md.append("")
+        elif kind in {"multi", "upload", "github"}:
+            sca = data.get("sca_findings") or []
+            files = data.get("file_results") or []
+            flagged_files = [f for f in files if int(f.get("signals_count", 0) or 0) > 0]
+            label = str(data.get("source_label") or f"{kind.upper()} SCAN")
+            md.extend([
+                f"## {idx}. {label}",
+                f"- **Code files scanned:** {len(files)} | **Flagged files:** {len(flagged_files)} | **Dependency advisories (OSV.dev):** {len(sca)}",
+            ])
+            if data.get("sca_error"):
+                md.append(f"- **SCA note:** {data['sca_error']}")
+            if sca:
+                md.extend(["", "### Dependency Vulnerabilities (OSV.dev)", "", "| Package | ID / CVE | CVSS | Upgrade | Summary |", "| :--- | :--- | :---: | :--- | :--- |"])
+                for s in sca:
+                    ids = ", ".join(str(x) for x in (s.get("cve_ids") or [])) or str(s.get("vuln_id", ""))
+                    md.append(
+                        f"| `{s.get('package')}=={s.get('installed_version')}` | `{ids}` | `{s.get('cvss_score', 0)}` | "
+                        f"`{s.get('recommended_upgrade') or 'Check advisory'}` | {str(s.get('summary','')).replace('|', ' ')} |"
+                    )
+            shown_files = flagged_files if (tone_key == "executive" and flagged_files) else files
+            if shown_files:
+                md.extend(["", f"### Code Files ({len(shown_files)} shown of {len(files)})", "", "| File | Language | Status | Signals |", "| :--- | :---: | :---: | :--- |"])
+                for f in shown_files:
+                    st_lbl = "REVIEW" if int(f.get("signals_count", 0) or 0) > 0 else "OK"
+                    sigs = "; ".join(str(x) for x in (f.get("signals") or [])) or "No high-risk static patterns detected."
+                    md.append(f"| `{f.get('path')}` | {str(f.get('language','')).upper()} | {st_lbl} | {sigs.replace('|', ' ')} |")
             md.append("")
         else:
             v = data.get("verdict") or {}

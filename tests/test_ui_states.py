@@ -60,6 +60,7 @@ class TestUiStatesAndHonesty(unittest.TestCase):
         self.assertIn("configured model provider", HTML_PAGE.lower())
         self.assertIn("AI-only review, no scanner rules", HTML_PAGE)
         self.assertIn("/api/benchmark-artifacts", HTML_PAGE)
+        self.assertIn('name === "multiResultState"', HTML_PAGE)
 
 
 if __name__ == "__main__":
