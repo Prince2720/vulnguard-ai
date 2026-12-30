@@ -536,12 +536,15 @@ HTML_PAGE = r"""<!doctype html>
     .bento h3 { margin: 0; font-size: 15px; font-weight: 800; }
     .bento p { margin: 0; font-size: 12.6px; color: var(--muted); }
 
-    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
     @media (max-width: 780px) { .faq-grid { grid-template-columns: 1fr; } }
-    details.faq { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 14px 16px; }
-    details.faq summary { cursor: pointer; font-size: 13.5px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; }
+    details.faq { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow-sm); transition: border-color .15s ease; }
+    details.faq:hover { border-color: var(--border-strong); }
+    details.faq summary { cursor: pointer; font-size: 13.8px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     details.faq summary::-webkit-details-marker { display: none; }
-    details.faq p { margin: 9px 0 0; font-size: 12.6px; color: var(--muted); }
+    details.faq summary::after { content: "+"; font-size: 18px; color: var(--muted); font-weight: 500; flex-shrink: 0; }
+    details.faq[open] summary::after { content: "−"; color: var(--accent); }
+    details.faq p { margin: 9px 0 0; font-size: 12.8px; color: var(--muted); line-height: 1.55; }
 
     .action-card {
       margin-top: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
@@ -1030,8 +1033,30 @@ HTML_PAGE = r"""<!doctype html>
     <section class="kb-section" id="faq">
       <div class="kb-head"><div><div class="kb-eyebrow">FAQ</div><h2>Quick answers.</h2></div></div>
       <div class="faq-grid">
-        <details class="faq" open><summary>Does it save my code or expose my API key?</summary><p>No. API keys stay strictly inside local <code>.env</code>. Uploaded files and snippets run inside ephemeral temporary folders. Local history saves summaries/results in gitignored SQLite only.</p></details>
-        <details class="faq"><summary>Is the Website URL audit safe?</summary><p>Yes for sites you own or are authorized to inspect: one passive GET request checks public headers, TLS, cookies, and HTML hygiene. Local/private IPs are blocked to prevent SSRF.</p></details>
+        <details class="faq" open>
+          <summary>Does it save my code or expose my API key?</summary>
+          <p>No. API keys stay strictly inside local <code>.env</code> (gitignored) and never reach the browser. Uploaded files and snippets run inside ephemeral temporary folders deleted right after scanning. Local history saves summaries/results in gitignored SQLite only.</p>
+        </details>
+        <details class="faq" open>
+          <summary>Is the Website URL audit safe?</summary>
+          <p>Yes for sites you own or are authorized to inspect. VulnGuard-AI performs a single passive HTTP(S) GET request to check public headers, TLS certificates, cookie flags, CORS, and HTML hygiene — zero fuzzing, zero exploit payloads, and local/private IPs are blocked to prevent SSRF.</p>
+        </details>
+        <details class="faq" open>
+          <summary>Why combine static analysis with AI instead of pure AI?</summary>
+          <p>Pure LLM code reviewers can hallucinate bugs or miss cross-file paths on large codebases. Pairing deterministic AST/Semgrep discovery with adaptive AI reachability verification keeps context under 8k tokens, cuts false-positive noise, and produces measurable benchmarks.</p>
+        </details>
+        <details class="faq" open>
+          <summary>How do I download or share a report?</summary>
+          <p>After any code or website check, use the export bar to switch tones (<strong>Executive</strong>, <strong>Developer</strong>, or <strong>Compliance</strong>) and export as <strong>PDF / Print</strong>, <strong>Markdown</strong>, <strong>JSON</strong>, or a copy-paste <strong>Share Summary</strong> for Slack, Email, or WhatsApp. You can also export your full history as one combined report.</p>
+        </details>
+        <details class="faq" open>
+          <summary>Can attackers trick the AI using code comments?</summary>
+          <p>Untrusted code is isolated inside sanitized delimiters so embedded text is treated as passive data. If prompt-injection patterns appear (like <code>ignore previous instructions</code> or forcing <code>FALSE_POSITIVE</code>), VulnGuard-AI blocks auto-suppression and escalates the finding to manual review.</p>
+        </details>
+        <details class="faq" open>
+          <summary>What languages, files, and CI tools are supported?</summary>
+          <p>The studio checks <strong>Python</strong> (full AST taint slicing), <strong>SQL</strong>, <strong>JavaScript / TypeScript</strong>, <strong>PHP</strong>, <strong>Java</strong>, <strong>Go</strong>, single files, <strong>.zip</strong> projects (with OSV.dev SCA), and public GitHub URLs. You can also download a ready-to-use <code>.github/workflows/vulnguard.yml</code> for pull-request automation.</p>
+        </details>
       </div>
     </section>
   </main>
