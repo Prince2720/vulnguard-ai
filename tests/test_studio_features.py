@@ -103,6 +103,7 @@ class TestStudioFeatures(unittest.TestCase):
             "data": {
                 "source_label": "UPLOAD • demo.zip",
                 "scope_label": "Lightweight static patterns + OSV.dev SCA",
+                "manifest_files": ["requirements.txt"],
                 "sca_findings": [
                     {
                         "package": "pyjwt",
@@ -121,16 +122,28 @@ class TestStudioFeatures(unittest.TestCase):
         }
         share, _, _ = build_export_bundle([multi_item], tone="executive", fmt="share")
         self.assertIn("UPLOAD • demo.zip", share)
+        self.assertIn("Flagged/Review: 1 | Clean: 1", share)
+        self.assertIn("[REVIEW] app/auth.py", share)
+        self.assertIn("[CLEAN] app/ok.py", share)
+        self.assertIn("requirements.txt", share)
         self.assertIn("pyjwt==2.8.0", share)
         self.assertIn("CVE-2026-102268", share)
 
-        md, _, _ = build_export_bundle([multi_item], tone="developer", fmt="markdown")
-        self.assertIn("Dependency Vulnerabilities (OSV.dev)", md)
+        md, _, _ = build_export_bundle([multi_item], tone="executive", fmt="markdown")
+        self.assertIn("1. Dependency Vulnerabilities (OSV.dev)", md)
+        self.assertIn("2. Flagged / Review Needed Code Files", md)
+        self.assertIn("3. Clean / No Pattern Found Code Files", md)
+        self.assertIn("4. Dependency Manifests Checked (SCA)", md)
         self.assertIn("pyjwt>=2.14.0", md)
         self.assertIn("app/auth.py", md)
+        self.assertIn("app/ok.py", md)
 
-        html_doc, _, _ = build_export_bundle([multi_item], tone="compliance", fmt="html")
+        html_doc, _, _ = build_export_bundle([multi_item], tone="executive", fmt="html")
         self.assertIn("Print / Save as PDF", html_doc)
+        self.assertIn("Flagged / Review Needed Code Files", html_doc)
+        self.assertIn("Clean / No Pattern Found Code Files", html_doc)
+        self.assertIn("Dependency Manifests Checked", html_doc)
+        self.assertIn("app/ok.py", html_doc)
         self.assertIn("CVE-2026-102268", html_doc)
         self.assertNotIn("<img src=x onerror=alert(1)>", html_doc)
         self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html_doc)

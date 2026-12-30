@@ -1068,13 +1068,27 @@ HTML_PAGE = r"""<!doctype html>
               </div>
             </div>
           </div>
+          <div class="kpi-row" style="margin-bottom:0;" id="multiKpiRow">
+            <div class="kpi"><div class="k">Code Scanned</div><div class="v" id="mkTotal">0</div></div>
+            <div class="kpi"><div class="k">Flagged / Review</div><div class="v" style="color:var(--warn);" id="mkFlagged">0</div></div>
+            <div class="kpi"><div class="k">Clean Files</div><div class="v" style="color:var(--safe);" id="mkClean">0</div></div>
+            <div class="kpi"><div class="k">Dep Advisories</div><div class="v" style="color:var(--danger);" id="mkSca">0</div></div>
+          </div>
           <div id="scaWrap" class="hidden">
-            <div class="info-k" style="margin-bottom:6px;"><span>Dependency Vulnerabilities (OSV.dev)</span></div>
+            <div class="info-k" style="margin-bottom:6px;"><span>1. Dependency Vulnerabilities (OSV.dev)</span></div>
             <div class="url-check-list" id="scaList"></div>
           </div>
-          <div>
-            <div class="info-k" style="margin-bottom:6px;"><span>Scanned Code Files</span></div>
+          <div id="flaggedFilesWrap" class="hidden">
+            <div class="info-k" style="margin-bottom:6px;"><span>2. Flagged / Review Needed Code Files</span></div>
+            <div class="url-check-list" id="flaggedFilesList"></div>
+          </div>
+          <div id="cleanFilesWrap" class="hidden">
+            <div class="info-k" style="margin-bottom:6px;"><span>3. Clean / No Pattern Found Code Files</span></div>
             <div class="url-check-list" id="multiFilesList"></div>
+          </div>
+          <div id="manifestsWrap" class="hidden">
+            <div class="info-k" style="margin-bottom:6px;"><span>4. Dependency Manifests Checked (SCA)</span></div>
+            <div class="tag-row" id="manifestsList"></div>
           </div>
         </div>
       </section>
@@ -1768,19 +1782,40 @@ HTML_PAGE = r"""<!doctype html>
         });
       } else { scaWrap.classList.add("hidden"); }
 
-      const fList = $("multiFilesList"); fList.innerHTML = "";
-      (data.file_results || []).forEach(fr => {
+      const flaggedFiles = (data.file_results || []).filter(f => f.signals_count > 0);
+      const cleanFiles = (data.file_results || []).filter(f => !f.signals_count);
+      const manifests = data.manifest_files || [];
+      $("mkTotal").textContent = String(fileCount);
+      $("mkFlagged").textContent = String(flaggedFiles.length);
+      $("mkClean").textContent = String(cleanFiles.length);
+      $("mkSca").textContent = String((data.sca_findings || []).length);
+
+      function appendFileRow(container, fr, isFlagged) {
         const row = document.createElement("div"); row.className = "url-row";
-        const b = document.createElement("span"); b.className = `ck-badge ${fr.signals_count > 0 ? "ck-no" : "ck-yes"}`; b.textContent = fr.signals_count > 0 ? "!" : "✓";
+        const b = document.createElement("span");
+        b.className = `ck-badge ${isFlagged ? "ck-warn" : "ck-yes"}`;
+        b.textContent = isFlagged ? "!" : "✓";
         const body = document.createElement("div"); body.className = "url-row-body";
         const t = document.createElement("div"); t.className = "url-row-title";
         const sp1 = document.createElement("span"); sp1.textContent = fr.path;
-        const sp2 = document.createElement("span"); sp2.className = "tag"; sp2.textContent = fr.language.toUpperCase();
+        const sp2 = document.createElement("span"); sp2.className = "tag"; sp2.textContent = `${fr.language.toUpperCase()} • ${isFlagged ? "REVIEW NEEDED" : "CLEAN"}`;
         t.append(sp1, sp2);
         const det = document.createElement("div"); det.className = "url-row-detail";
-        det.textContent = fr.signals_count > 0 ? fr.signals.join(" • ") : "No high-risk static patterns detected.";
-        body.append(t, det); row.append(b, body); fList.appendChild(row);
-      });
+        det.textContent = isFlagged ? fr.signals.join(" • ") : "No high-risk static patterns detected (lightweight check only).";
+        body.append(t, det); row.append(b, body); container.appendChild(row);
+      }
+
+      const flaggedList = $("flaggedFilesList"); flaggedList.innerHTML = "";
+      $("flaggedFilesWrap").classList.toggle("hidden", flaggedFiles.length === 0);
+      flaggedFiles.forEach(fr => appendFileRow(flaggedList, fr, true));
+
+      const fList = $("multiFilesList"); fList.innerHTML = "";
+      $("cleanFilesWrap").classList.toggle("hidden", cleanFiles.length === 0);
+      cleanFiles.forEach(fr => appendFileRow(fList, fr, false));
+
+      const mList = $("manifestsList"); mList.innerHTML = "";
+      $("manifestsWrap").classList.toggle("hidden", manifests.length === 0);
+      manifests.forEach(m => { const sp = document.createElement("span"); sp.className = "tag mono"; sp.textContent = m; mList.appendChild(sp); });
     }
 
     $("copyPatchBtn").addEventListener("click", () => copyText(currentData && currentData.patch ? currentData.patch.unified_diff : "", "Fix"));
