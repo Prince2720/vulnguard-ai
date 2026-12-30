@@ -172,7 +172,8 @@ class TestTriage(unittest.TestCase):
 
         gm = GeminiClient(api_key="gm-test", transport=fake_gemini)
         self.assertEqual(gm.complete_json("sys", "usr"), {"verdict": "NEEDS_REVIEW"})
-        self.assertIn("key=gm-test", captured[-1][0])
+        self.assertEqual(captured[-1][1]["x-goog-api-key"], "gm-test")
+        self.assertNotIn("gm-test", captured[-1][0])
 
         with self.assertRaises(ValueError):
             build_llm_client(provider="openai", api_key="")

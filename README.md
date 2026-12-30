@@ -10,6 +10,10 @@ Python-only SAST triage agent: Semgrep candidates -> context slice -> LLM verdic
     semgrep --version
     pytest
 
+## Live local web playground
+    python -m vulnguard.web --port 8080
+    # Open http://127.0.0.1:8080
+
 ## Quick start — single-command pipeline (Days 1-8)
     python -m vulnguard.pipeline ../targets/some_app out/some_app --provider mock --cache data/triage_cache.json --labels data/labels_benchmark.csv
 

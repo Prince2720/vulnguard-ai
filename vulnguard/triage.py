@@ -36,14 +36,14 @@ VALID_VERDICTS = frozenset({"TRUE_POSITIVE", "FALSE_POSITIVE", "NEEDS_REVIEW"})
 DEFAULT_MODELS: Dict[str, str] = {
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-haiku-latest",
-    "gemini": "gemini-2.0-flash",
+    "gemini": "gemini-2.5-flash",
     "mock": "heuristic-v1",
 }
 
 DEFAULT_PATCH_MODELS: Dict[str, str] = {
     "openai": "gpt-4o",
     "anthropic": "claude-3-5-sonnet-latest",
-    "gemini": "gemini-2.0-pro-exp",
+    "gemini": "gemini-pro-latest",
     "mock": "heuristic-v1",
 }
 
@@ -372,8 +372,11 @@ class GeminiClient:
         self._transport = transport or _default_http_post_json
 
     def complete_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
-        url = f"{self.base_url}/{self.model}:generateContent?key={self.api_key}"
-        headers = {"Content-Type": "application/json"}
+        url = f"{self.base_url}/{self.model}:generateContent"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -588,7 +591,7 @@ def build_llm_client(
     )
 
     if chosen == "mock":
-        return MockHeuristicClient(model=mdl)
+        return MockHeuristicClient(model=(model or DEFAULT_MODELS["mock"]))
     if chosen == "openai":
         return OpenAIClient(api_key=key, model=mdl, timeout=timeout, transport=transport)
     if chosen == "anthropic":
