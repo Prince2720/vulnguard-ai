@@ -145,25 +145,73 @@ HTML_PAGE = r"""<!doctype html>
     .topbar {
       position: sticky; top: 0; z-index: 25;
       background: color-mix(in srgb, var(--surface) 88%, transparent);
-      backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
+      transition: background .25s ease, border-color .25s ease;
+    }
+    .scroll-progress {
+      position: absolute; bottom: -1px; left: 0; height: 2px; width: 0%;
+      background: linear-gradient(90deg, var(--accent), #10b981);
+      transition: width .08s linear; pointer-events: none;
     }
     .topbar-inner {
-      max-width: 1400px; margin: 0 auto; padding: 11px 22px;
+      max-width: 1400px; margin: 0 auto; padding: 12px 22px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-mark {
-      width: 34px; height: 34px; border-radius: 10px; background: var(--text); color: var(--surface);
-      display: grid; place-items: center; box-shadow: var(--shadow-sm);
+    .brand {
+      display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit;
     }
-    .brand-name { font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 11px; color: var(--muted); display: block; margin-top: -2px; }
+    .brand-mark {
+      width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+      background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 60%, #0f766e 100%);
+      display: grid; place-items: center;
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.24), inset 0 1px 0 rgba(255,255,255,0.22);
+      transition: transform .3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow .3s ease;
+    }
+    .brand:hover .brand-mark {
+      transform: translateY(-1px) scale(1.04) rotate(-2deg);
+      box-shadow: 0 10px 24px rgba(29, 78, 216, 0.32), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .brand-wordmark {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-weight: 900; font-size: 18px; letter-spacing: -0.035em; line-height: 1.05;
+    }
+    .brand-ai-pill {
+      font-size: 10.5px; font-weight: 800; letter-spacing: .06em; color: #fff;
+      background: linear-gradient(135deg, #1d4ed8 0%, #0d9488 100%);
+      padding: 2px 7px; border-radius: 6px; vertical-align: middle;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.28);
+    }
+    .brand-tagline {
+      font-size: 11px; color: var(--muted); display: block; margin-top: 2px;
+      font-weight: 500; letter-spacing: .01em;
+    }
     .nav-links { display: flex; align-items: center; gap: 3px; }
     .nav-links a {
       text-decoration: none; color: var(--muted); font-size: 12.2px; font-weight: 600;
-      padding: 6px 10px; border-radius: 999px; transition: all .15s ease;
+      padding: 6px 10px; border-radius: 999px; transition: all .22s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .nav-links a:hover { color: var(--text); background: var(--surface-tint); }
+    .nav-links a:hover, .nav-links a.active { color: var(--text); background: var(--surface-tint); }
+    .nav-links a.active { color: var(--accent); background: var(--accent-soft); }
+
+    /* Fluid motion & scroll reveal */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .panel, .pipe-card, .pulse-card, .bento, .kpi, details.faq {
+      transition: transform .26s cubic-bezier(0.22, 1, 0.36, 1), border-color .22s ease, box-shadow .26s ease, background-color .25s ease;
+    }
+    .pipe-card:hover, .pulse-card:hover, .bento:hover, .kpi:hover {
+      transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-md);
+    }
+    .anim-in { animation: fadeSlideUp .36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s cubic-bezier(0.22, 1, 0.36, 1), transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .anim-in { animation: none; }
+      * { scroll-behavior: auto !important; }
+    }
     @media (max-width: 1040px) { .nav-links { display: none; } }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .engine-pill {
@@ -553,13 +601,22 @@ HTML_PAGE = r"""<!doctype html>
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
     }
 
-    /* Creator, mission & roadmap closing band */
-    .creator-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: stretch; }
-    @media (max-width: 900px) { .creator-grid { grid-template-columns: 1fr; } }
+    /* Creator & mission closing band (full-width executive layout) */
     .creator-card {
-      background: linear-gradient(145deg, #111827 0%, #172554 100%);
-      border: 1px solid #253663; color: #f8fafc; border-radius: 18px; padding: 26px 28px;
-      box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 12px;
+      background: radial-gradient(ellipse 65% 80% at 95% 10%, rgba(29, 78, 216, 0.35), transparent 65%),
+                  linear-gradient(145deg, #0d1322 0%, #16234d 60%, #132c45 100%);
+      border: 1px solid #273a6b; color: #f8fafc; border-radius: 22px; padding: 34px 36px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+      display: grid; grid-template-columns: 1fr 1.15fr; gap: 28px; align-items: center;
+    }
+    @media (max-width: 860px) { .creator-card { grid-template-columns: 1fr; padding: 26px 24px; } }
+    .creator-left { display: flex; flex-direction: column; gap: 12px; }
+    .creator-right {
+      display: flex; flex-direction: column; gap: 12px;
+      padding-left: 28px; border-left: 1px solid rgba(255,255,255,0.14);
+    }
+    @media (max-width: 860px) {
+      .creator-right { padding-left: 0; border-left: 0; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.14); }
     }
     .creator-badge {
       align-self: flex-start; font-size: 10.8px; font-weight: 800; letter-spacing: .09em;
@@ -595,24 +652,6 @@ HTML_PAGE = r"""<!doctype html>
     }
     .creator-link:hover { background: #0e7ae6; transform: translateY(-1px); }
 
-    .roadmap-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-      padding: 24px 26px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 12px;
-    }
-    .roadmap-card h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
-    .roadmap-list { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
-    .rm-item {
-      display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
-      border: 1px solid var(--border); background: var(--surface-soft); border-radius: 11px;
-    }
-    .rm-dot {
-      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
-      padding: 3px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
-      flex-shrink: 0; margin-top: 2px;
-    }
-    .rm-item strong { display: block; font-size: 13px; line-height: 1.25; }
-    .rm-item span { font-size: 12px; color: var(--muted); }
-
     .eng-only { display: none; }
     body.mode-engineer .eng-only { display: block; }
     body.mode-engineer .eng-flex { display: flex; }
@@ -634,18 +673,27 @@ HTML_PAGE = r"""<!doctype html>
 </head>
 <body>
   <header class="topbar">
+    <div class="scroll-progress" id="scrollBar" aria-hidden="true"></div>
     <div class="topbar-inner">
-      <div class="brand">
+      <a class="brand" href="#scanner">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+          <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+            <defs>
+              <linearGradient id="vgG" x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#93c5fd"/>
+                <stop offset="100%" stop-color="#34d399"/>
+              </linearGradient>
+            </defs>
+            <path d="M14 2.8L4.8 6.8V13.4C4.8 19.3 8.7 23.8 14 25.4C19.3 23.8 23.2 19.3 23.2 13.4V6.8L14 2.8Z" stroke="url(#vgG)" stroke-width="2" fill="rgba(255,255,255,0.06)"/>
+            <path d="M9.8 14.3L12.7 17.2L18.5 11.2" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="14" cy="7.4" r="1.2" fill="#6ee7b7"/>
           </svg>
         </div>
         <div>
-          <span class="brand-name">VulnGuard-AI</span>
-          <span class="brand-sub">Security Review Studio</span>
+          <span class="brand-wordmark">VulnGuard<span class="brand-ai-pill">AI</span></span>
+          <span class="brand-tagline">Verify fast. Fix safely. Ship without noise.</span>
         </div>
-      </div>
+      </a>
 
       <nav class="nav-links" aria-label="Sections">
         <a href="#scanner">Scanner</a>
@@ -1182,22 +1230,16 @@ HTML_PAGE = r"""<!doctype html>
       </div>
     </section>
 
-    <!-- CREATOR, MISSION & COMING SOON -->
+    <!-- CREATOR & MISSION -->
     <section class="kb-section" id="about-creator">
-      <div class="creator-grid">
-        <article class="creator-card">
+      <article class="creator-card">
+        <div class="creator-left">
           <span class="creator-badge">About the Creator &amp; Mission</span>
           <h2>
             Thought, designed &amp; built by
             <span class="creator-display-name">Sarvesh Kumar Shukla</span>
           </h2>
-          <p><strong>Why VulnGuard-AI was built:</strong> Modern teams ship code faster than manual security reviews can keep up, yet traditional static scanners overwhelm developers with noisy false positives — while naive AI bots hallucinate issues or get fooled by prompt injections.</p>
-          <p>VulnGuard-AI bridges that gap with a practical, honest security engine: deterministic static discovery, focused context slicing, adaptive dual-role AI verification, safe minimal patches, and shareable reports anyone on a team can act on immediately.</p>
-          <div class="creator-sig">
-            <div>
-              <span class="creator-name">Sarvesh Kumar Shukla</span>
-              <span class="creator-role">Creator, Designer &amp; Developer — VulnGuard-AI</span>
-            </div>
+          <div style="margin-top:6px;">
             <a href="https://www.linkedin.com/in/sarvesh-kumar-shukla-ai/" target="_blank" rel="noopener noreferrer" class="creator-link">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M19 3A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H19M18.5 18.5V13.2A3.26 3.26 0 0 0 15.24 9.94C14.39 9.94 13.4 10.46 12.92 11.24V10.13H10.13V18.5H12.92V13.57C12.92 12.8 13.54 12.17 14.31 12.17A1.4 1.4 0 0 1 15.71 13.57V18.5H18.5M6.88 8.56A1.68 1.68 0 0 0 8.56 6.88C8.56 5.95 7.81 5.19 6.88 5.19A1.69 1.69 0 0 0 5.19 6.88C5.19 7.81 5.95 8.56 6.88 8.56M8.27 18.5V10.13H5.5V18.5H8.27Z"/>
@@ -1205,42 +1247,18 @@ HTML_PAGE = r"""<!doctype html>
               Connect on LinkedIn →
             </a>
           </div>
-        </article>
-
-        <article class="roadmap-card">
-          <div>
-            <div class="kb-eyebrow">Roadmap</div>
-            <h3>Features Coming Soon</h3>
-          </div>
-          <div class="roadmap-list">
-            <div class="rm-item">
-              <span class="rm-dot" style="background:var(--safe-bg);color:var(--safe);">Live ✓</span>
-              <div><strong>Live Benchmark Suite (24-Case Corpus)</strong><span>Built into the page above — run real-time Baseline vs. VulnGuard-AI metrics anytime.</span></div>
-            </div>
-            <div class="rm-item">
-              <span class="rm-dot">Next</span>
-              <div><strong>Multi-Language Call Graphs (Tree-sitter + SCIP)</strong><span>Deep cross-file taint slicing beyond Python into TypeScript, JavaScript, and Go.</span></div>
-            </div>
-            <div class="rm-item">
-              <span class="rm-dot">Soon</span>
-              <div><strong>Real-Time GitHub / GitLab App Webhooks</strong><span>Automatic PR review comments and GPG-signed verified fix pull requests.</span></div>
-            </div>
-            <div class="rm-item">
-              <span class="rm-dot">Soon</span>
-              <div><strong>Firecracker MicroVM Test Sandboxes</strong><span>Hardware-isolated test runs with zero network access for enterprise repositories.</span></div>
-            </div>
-            <div class="rm-item">
-              <span class="rm-dot">Soon</span>
-              <div><strong>Transitive Dependency Graphs &amp; Lockfiles</strong><span>Deep scanning across <code>poetry.lock</code>, <code>uv.lock</code>, <code>package-lock.json</code>, and <code>go.mod</code>.</span></div>
-            </div>
-          </div>
-        </article>
-      </div>
+        </div>
+        <div class="creator-right">
+          <p><strong>Why VulnGuard-AI was built:</strong> Modern teams ship code faster than manual security reviews can keep up, yet traditional static scanners overwhelm developers with noisy false positives — while naive AI bots hallucinate issues or get fooled by prompt injections.</p>
+          <p>VulnGuard-AI bridges that gap with a practical, honest security engine: deterministic static discovery, focused context slicing, adaptive dual-role AI verification, safe minimal patches, and shareable reports anyone on a team can act on immediately.</p>
+          <div style="font-size:12px; color:#93c5fd; font-weight:600; margin-top:4px;">Verify fast. Fix safely. Ship without noise.</div>
+        </div>
+      </article>
     </section>
   </main>
 
   <footer>
-    <span>VulnGuard-AI • Thought, designed &amp; built by Sarvesh Kumar Shukla</span>
+    <span><strong>VulnGuard-AI</strong> — Verify fast. Fix safely. Ship without noise. • Built by Sarvesh Kumar Shukla</span>
     <span>Runs locally on 127.0.0.1 • Zero external CDN dependencies</span>
   </footer>
   <div class="toast" id="toast">Done</div>
@@ -1890,6 +1908,44 @@ HTML_PAGE = r"""<!doctype html>
       } catch (e) { toast(`Benchmark error: ${e.message}`); }
       finally { $("runBmBtn").disabled = false; $("runBmBtn").textContent = "Run Live Benchmark"; }
     });
+
+    // Smooth scroll progress bar, active nav highlight & section reveal
+    const barEl = $("scrollBar");
+    const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
+    const sections = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+    function updateScrollUI() {
+      const h = document.documentElement;
+      const max = Math.max(1, h.scrollHeight - h.clientHeight);
+      if (barEl) barEl.style.width = `${Math.min(100, (h.scrollTop / max) * 100)}%`;
+      let activeId = sections[0] ? sections[0].id : "";
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= 140) activeId = sec.id;
+      }
+      navLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === `#${activeId}`));
+    }
+    window.addEventListener("scroll", updateScrollUI, { passive: true });
+    updateScrollUI();
+
+    const revealEls = document.querySelectorAll(".kb-section");
+    revealEls.forEach(el => el.classList.add("reveal"));
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(ent => {
+          if (ent.isIntersecting) { ent.target.classList.add("visible"); io.unobserve(ent.target); }
+        });
+      }, { threshold: 0.08 });
+      revealEls.forEach(el => io.observe(el));
+    } else {
+      revealEls.forEach(el => el.classList.add("visible"));
+    }
+
+    // Smooth fade-in on tab switch & result display
+    const origShowPane = showPane;
+    showPane = function(name) {
+      origShowPane(name);
+      const el = $(name);
+      if (el) { el.classList.remove("anim-in"); void el.offsetWidth; el.classList.add("anim-in"); }
+    };
   </script>
 </body>
 </html>
