@@ -565,20 +565,34 @@ HTML_PAGE = r"""<!doctype html>
       text-transform: uppercase; color: #93c5fd; background: rgba(255,255,255,0.1);
       border: 1px solid rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 999px;
     }
-    .creator-card h2 { margin: 0; font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -0.025em; line-height: 1.2; }
+    .creator-card h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #94a3b8; line-height: 1.4; }
+    .creator-display-name {
+      display: block; margin-top: 4px;
+      font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+      font-style: italic; font-weight: 700;
+      font-size: clamp(28px, 3.2vw, 38px); line-height: 1.12; letter-spacing: -0.015em;
+      text-transform: none;
+      background: linear-gradient(120deg, #fef08a 0%, #fbbf24 52%, #fb923c 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 2px 14px rgba(251, 191, 36, 0.22));
+    }
     .creator-card p { margin: 0; font-size: 13.8px; color: #cbd5e1; line-height: 1.6; }
     .creator-sig {
       margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
-    .creator-name { font-size: 15px; font-weight: 800; color: #fff; }
+    .creator-name {
+      font-size: 15px; font-weight: 800; color: #fde68a;
+      font-family: Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: .01em;
+    }
     .creator-role { font-size: 12px; color: #93c5fd; display: block; }
     .creator-link {
-      text-decoration: none; font-size: 12px; font-weight: 700; color: #fff;
-      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
-      padding: 7px 12px; border-radius: 999px;
+      text-decoration: none; font-size: 12.5px; font-weight: 700; color: #fff;
+      background: #0a66c2; border: 1px solid rgba(255,255,255,0.22);
+      padding: 8px 14px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 7px; transition: all .15s ease;
     }
-    .creator-link:hover { background: rgba(255,255,255,0.2); }
+    .creator-link:hover { background: #0e7ae6; transform: translateY(-1px); }
 
     .roadmap-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
@@ -1111,7 +1125,10 @@ HTML_PAGE = r"""<!doctype html>
       <div class="creator-grid">
         <article class="creator-card">
           <span class="creator-badge">About the Creator &amp; Mission</span>
-          <h2>Thought, designed, and built by Sarvesh Kumar Shukla.</h2>
+          <h2>
+            Thought, designed &amp; built by
+            <span class="creator-display-name">Sarvesh Kumar Shukla</span>
+          </h2>
           <p><strong>Why VulnGuard-AI was built:</strong> Modern teams ship code faster than manual security reviews can keep up, yet traditional static scanners overwhelm developers with noisy false positives — while naive AI bots hallucinate issues or get fooled by prompt injections.</p>
           <p>VulnGuard-AI bridges that gap with a practical, honest security engine: deterministic static discovery, focused context slicing, adaptive dual-role AI verification, safe minimal patches, and shareable reports anyone on a team can act on immediately.</p>
           <div class="creator-sig">
@@ -1119,7 +1136,12 @@ HTML_PAGE = r"""<!doctype html>
               <span class="creator-name">Sarvesh Kumar Shukla</span>
               <span class="creator-role">Creator, Designer &amp; Developer — VulnGuard-AI</span>
             </div>
-            <a href="https://github.com/Prince2720/vulnguard-ai" target="_blank" rel="noopener noreferrer" class="creator-link">View on GitHub →</a>
+            <a href="https://www.linkedin.com/in/" target="_blank" rel="noopener noreferrer" class="creator-link">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M19 3A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H19M18.5 18.5V13.2A3.26 3.26 0 0 0 15.24 9.94C14.39 9.94 13.4 10.46 12.92 11.24V10.13H10.13V18.5H12.92V13.57C12.92 12.8 13.54 12.17 14.31 12.17A1.4 1.4 0 0 1 15.71 13.57V18.5H18.5M6.88 8.56A1.68 1.68 0 0 0 8.56 6.88C8.56 5.95 7.81 5.19 6.88 5.19A1.69 1.69 0 0 0 5.19 6.88C5.19 7.81 5.95 8.56 6.88 8.56M8.27 18.5V10.13H5.5V18.5H8.27Z"/>
+              </svg>
+              Connect on LinkedIn →
+            </a>
           </div>
         </article>
 
