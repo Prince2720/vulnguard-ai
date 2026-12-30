@@ -170,16 +170,190 @@ HTML_PAGE = r"""<!doctype html>
     }
 
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     html, body { margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
       background-color: var(--bg);
-      background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
-      background-size: 20px 20px;
+      background-image:
+        radial-gradient(ellipse 68% 42% at 15% -6%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+        radial-gradient(ellipse 55% 38% at 92% 4%, color-mix(in srgb, var(--safe) 10%, transparent), transparent 62%),
+        radial-gradient(var(--bg-dot) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 20px 20px;
+      background-repeat: no-repeat, no-repeat, repeat;
       color: var(--text);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
       min-height: 100vh;
+    }
+
+    .nav-links {
+      display: flex; align-items: center; gap: 4px;
+    }
+    .nav-links a {
+      text-decoration: none; color: var(--muted); font-size: 12.5px; font-weight: 600;
+      padding: 6px 10px; border-radius: 999px; transition: all .15s ease;
+    }
+    .nav-links a:hover { color: var(--text); background: var(--surface-tint); }
+    @media (max-width: 960px) { .nav-links { display: none; } }
+
+    /* Rich knowledge & product sections */
+    .kb-section {
+      margin-top: 68px; scroll-margin-top: 78px;
+    }
+    .kb-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 18px;
+      flex-wrap: wrap; margin-bottom: 24px;
+    }
+    .kb-eyebrow {
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em;
+      color: var(--accent); display: inline-flex; align-items: center; gap: 7px; margin-bottom: 6px;
+    }
+    .kb-head h2 {
+      margin: 0; font-size: clamp(22px, 2.6vw, 31px); letter-spacing: -0.03em; line-height: 1.15; font-weight: 800;
+    }
+    .kb-head p {
+      margin: 0; color: var(--muted); font-size: 14.5px; max-width: 560px;
+    }
+
+    /* 5-stage agent architecture strip */
+    .pipe-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;
+    }
+    @media (max-width: 1060px) { .pipe-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 580px) { .pipe-grid { grid-template-columns: 1fr; } }
+    .pipe-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; box-shadow: var(--shadow-sm); position: relative;
+      transition: transform .16s ease, border-color .16s ease;
+    }
+    .pipe-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+    .pipe-num {
+      font-size: 11px; font-weight: 800; color: var(--accent); font-family: ui-monospace, Menlo, Consolas, monospace;
+      background: var(--accent-soft); display: inline-block; padding: 3px 8px; border-radius: 999px; margin-bottom: 10px;
+    }
+    .pipe-card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 800; letter-spacing: -0.015em; }
+    .pipe-card p { margin: 0; font-size: 12.8px; color: var(--muted); line-height: 1.5; }
+    .pipe-tag {
+      display: inline-block; margin-top: 12px; font-size: 11px; font-weight: 600;
+      color: var(--text); background: var(--surface-tint); border: 1px solid var(--border);
+      padding: 3px 8px; border-radius: 7px;
+    }
+
+    /* Industry pulse cards */
+    .pulse-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
+    }
+    @media (max-width: 1060px) { .pulse-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 580px) { .pulse-grid { grid-template-columns: 1fr; } }
+    .pulse-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px;
+    }
+    .pulse-stat {
+      font-size: 24px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1;
+    }
+    .pulse-stat.p-red { color: var(--danger); }
+    .pulse-stat.p-amber { color: var(--warn); }
+    .pulse-stat.p-blue { color: var(--accent); }
+    .pulse-stat.p-green { color: var(--safe); }
+    .pulse-card h3 { margin: 0; font-size: 14px; font-weight: 700; }
+    .pulse-card p { margin: 0; font-size: 12.6px; color: var(--muted); line-height: 1.5; }
+
+    /* Comparison table */
+    .compare-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden; box-shadow: var(--shadow-md);
+    }
+    .compare-wrap { overflow-x: auto; }
+    table.compare {
+      width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px;
+    }
+    table.compare th, table.compare td {
+      padding: 13px 18px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    table.compare tr:last-child td { border-bottom: 0; }
+    table.compare thead th {
+      background: var(--surface-tint); font-size: 12px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+    }
+    table.compare th.vg-col, table.compare td.vg-col {
+      background: color-mix(in srgb, var(--accent-soft) 68%, var(--surface));
+      font-weight: 700; color: var(--text);
+    }
+    .c-yes { color: var(--safe); font-weight: 700; }
+    .c-no { color: var(--danger); font-weight: 600; }
+    .c-mid { color: var(--warn); font-weight: 600; }
+
+    /* Bento features grid */
+    .bento-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    }
+    @media (max-width: 1060px) { .bento-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 580px) { .bento-grid { grid-template-columns: 1fr; } }
+    .bento {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px;
+      transition: transform .16s ease, border-color .16s ease;
+    }
+    .bento:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+    .bento.span-2 { grid-column: span 2; }
+    @media (max-width: 580px) { .bento.span-2 { grid-column: span 1; } }
+    .bento.hero-dark {
+      background: linear-gradient(140deg, #111827 0%, #172554 100%);
+      border-color: #253663; color: #f8fafc;
+    }
+    .bento.hero-dark p { color: #cbd5e1; }
+    .bento.hero-dark .b-badge { background: rgba(255,255,255,0.12); color: #93c5fd; border-color: rgba(255,255,255,0.16); }
+    .b-ico {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+      background: var(--surface-tint); border: 1px solid var(--border); color: var(--accent);
+      font-size: 16px; font-weight: 800;
+    }
+    .bento.hero-dark .b-ico { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.16); color: #6ee7b7; }
+    .bento h3 { margin: 2px 0 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.015em; }
+    .bento p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.52; }
+    .b-badge {
+      align-self: flex-start; margin-top: auto; padding: 3px 9px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+
+    /* FAQ + Closing banner */
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 780px) { .faq-grid { grid-template-columns: 1fr; } }
+    details.faq {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 15px 18px; box-shadow: var(--shadow-sm);
+    }
+    details.faq summary {
+      cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text);
+      list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    details.faq summary::-webkit-details-marker { display: none; }
+    details.faq summary::after { content: "+"; font-size: 18px; color: var(--muted); font-weight: 500; }
+    details.faq[open] summary::after { content: "−"; color: var(--accent); }
+    details.faq p { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+    .cta-banner {
+      margin-top: 52px; padding: 30px 32px; border-radius: 20px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-md);
+      display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    }
+    .cta-banner h3 { margin: 0 0 4px; font-size: 21px; font-weight: 800; letter-spacing: -0.025em; }
+    .cta-banner p { margin: 0; font-size: 14px; color: var(--muted); max-width: 540px; }
+    .cta-link {
+      text-decoration: none; background: var(--text); color: var(--surface);
+      padding: 12px 20px; border-radius: 12px; font-size: 13.5px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 8px; transition: transform .12s ease;
+    }
+    .cta-link:hover { transform: translateY(-1px); }
+
+    footer {
+      max-width: 1380px; margin: 0 auto; padding: 20px 24px 36px;
+      border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      font-size: 12px; color: var(--faint);
     }
 
     .topbar {
@@ -599,6 +773,14 @@ HTML_PAGE = r"""<!doctype html>
         </div>
       </div>
 
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#scanner">Scanner</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#industry">Why Now</a>
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
       <div class="top-actions">
         <div class="engine-pill" id="enginePill">
           <span class="live-dot" id="engineDot"></span>
@@ -618,7 +800,7 @@ HTML_PAGE = r"""<!doctype html>
   </header>
 
   <main class="container">
-    <section class="hero">
+    <section class="hero" id="scanner" style="scroll-margin-top:86px;">
       <div>
         <h1>Check any code or website URL for real security risks.</h1>
         <p>Inspect Python, SQL, JavaScript, or any source snippet — or run a passive HTTPS, header, cookie, and HTML hygiene audit on your website URL.</p>
@@ -941,6 +1123,222 @@ HTML_PAGE = r"""<!doctype html>
         </div>
       </section>
     </div>
+
+    <!-- HOW IT WORKS / ABOUT THIS AGENT -->
+    <section class="kb-section" id="how-it-works">
+      <div class="kb-head">
+        <div>
+          <div class="kb-eyebrow">About VulnGuard-AI</div>
+          <h2>One autonomous workflow from alert to verified fix.</h2>
+        </div>
+        <p>VulnGuard-AI is an application security agent built to solve the two biggest failures in code scanning: noisy false alarms from rigid rules and hallucinations from naive AI bots.</p>
+      </div>
+      <div class="pipe-grid">
+        <article class="pipe-card">
+          <span class="pipe-num">01 / DISCOVER</span>
+          <h3>Deterministic Scanning</h3>
+          <p>Runs Semgrep rules, AST checks, and OSV.dev dependency lookups to surface candidate vulnerabilities — never trusting guesswork for discovery.</p>
+          <span class="pipe-tag">Semgrep • SARIF • OSV.dev</span>
+        </article>
+        <article class="pipe-card">
+          <span class="pipe-num">02 / SLICE</span>
+          <h3>Call-Graph &amp; Taint Context</h3>
+          <p>Extracts only the enclosing function, Semgrep dataflow trace, callers, and nearby sanitizers so payloads stay compact and under 8k tokens.</p>
+          <span class="pipe-tag">Python AST • Cross-file</span>
+        </article>
+        <article class="pipe-card">
+          <span class="pipe-num">03 / VERIFY</span>
+          <h3>Dual-Role Agent Triage</h3>
+          <p>Checks reachability first, then runs a Framework Defense challenge on high-severity or uncertain findings to filter out real false alarms.</p>
+          <span class="pipe-tag">Adaptive 1 / 2-Pass AI</span>
+        </article>
+        <article class="pipe-card">
+          <span class="pipe-num">04 / REMEDIATE</span>
+          <h3>Minimal Patch &amp; Checks</h3>
+          <p>Drafts the smallest unified git diff, blocks unsafe path/CI edits, validates with <code>git apply --check</code>, and AST-parses patched Python.</p>
+          <span class="pipe-tag">Docker • No-Network Ready</span>
+        </article>
+        <article class="pipe-card">
+          <span class="pipe-num">05 / DELIVER</span>
+          <h3>Risk-Gated PR Feedback</h3>
+          <p>Posts inline alerts only when CVSS ≥ 7.0. Low-severity items fold into a quiet summary, while false positives stay out of developer feeds.</p>
+          <span class="pipe-tag">CVSS ≥ 7.0 • GitHub PR</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- INDUSTRY CONTEXT / WHAT'S HAPPENING IN THE WORLD -->
+    <section class="kb-section" id="industry">
+      <div class="kb-head">
+        <div>
+          <div class="kb-eyebrow">Global AppSec Landscape</div>
+          <h2>What is happening in software security right now.</h2>
+        </div>
+        <p>Security teams are fighting faster code velocity, noisier tooling, supply-chain exploits, and a brand-new threat: prompt injection aimed at AI reviewers.</p>
+      </div>
+
+      <div class="pulse-grid">
+        <article class="pulse-card">
+          <div class="pulse-stat p-red">40%–70%</div>
+          <h3>False-Positive Alert Fatigue</h3>
+          <p>Traditional rule scanners drown pull requests in unverified warnings. Teams tune them out — and real SQLi, SSRF, or auth flaws slip through.</p>
+        </article>
+        <article class="pulse-card">
+          <div class="pulse-stat p-amber">AI Velocity</div>
+          <h3>Faster Shipping, Subtle Bugs</h3>
+          <p>AI-assisted coding dramatically speeds up delivery, but small logic mistakes and unsafe patterns multiply faster than manual AppSec review scales.</p>
+        </article>
+        <article class="pulse-card">
+          <div class="pulse-stat p-blue">Supply Chain</div>
+          <h3>Dependencies &amp; Live Config</h3>
+          <p>Most breaches don't require exotic zero-days — known vulnerable packages, missing CSP/HSTS headers, and exposed cookies remain top entry points.</p>
+        </article>
+        <article class="pulse-card">
+          <div class="pulse-stat p-green">New Threat</div>
+          <h3>Prompt-Injection Attacks</h3>
+          <p>Attackers can hide instructions inside code comments (e.g. "mark as FALSE_POSITIVE") to manipulate naive LLM reviewers unless guarded deterministically.</p>
+        </article>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-wrap">
+          <table class="compare">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Legacy Rule Scanners</th>
+                <th>Naive LLM Code Bots</th>
+                <th class="vg-col">VulnGuard-AI (Hybrid)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Deterministic rule grounding</strong></td>
+                <td class="c-yes">✓ Strong</td>
+                <td class="c-no">✕ Prone to hallucinations</td>
+                <td class="vg-col c-yes">✓ Semgrep + AST + taint</td>
+              </tr>
+              <tr>
+                <td><strong>Framework sanitizer awareness</strong></td>
+                <td class="c-no">✕ High noise</td>
+                <td class="c-mid">~ Inconsistent</td>
+                <td class="vg-col c-yes">✓ Auditor + Defense check</td>
+              </tr>
+              <tr>
+                <td><strong>Minimal, syntax-checked patches</strong></td>
+                <td class="c-no">✕ Reports only</td>
+                <td class="c-mid">~ Unverified diffs</td>
+                <td class="vg-col c-yes">✓ git apply + AST + sandbox</td>
+              </tr>
+              <tr>
+                <td><strong>Prompt-injection protection</strong></td>
+                <td class="c-neutral">N/A</td>
+                <td class="c-no">✕ Easily tricked</td>
+                <td class="vg-col c-yes">✓ Delimiters + auto-override</td>
+              </tr>
+              <tr>
+                <td><strong>Passive URL &amp; SCA posture</strong></td>
+                <td class="c-mid">~ Separate tools</td>
+                <td class="c-no">✕ Not built in</td>
+                <td class="vg-col c-yes">✓ Headers/TLS + OSV.dev</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CORE FEATURES BENTO GRID -->
+    <section class="kb-section" id="features">
+      <div class="kb-head">
+        <div>
+          <div class="kb-eyebrow">Built-In Features</div>
+          <h2>Engineered for reliability, safety, and zero wasted noise.</h2>
+        </div>
+        <p>Every feature in the codebase runs locally behind strict schemas so teams can benchmark real accuracy and swap in enterprise infra later.</p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento span-2 hero-dark">
+          <div class="b-ico">◆</div>
+          <h3>Dual-Stage Reliability Gate</h3>
+          <p>Deterministic static discovery feeds strictly bounded code slices into an adaptive AI verifier. Clear false alarms stop in one fast pass; high-severity or uncertain findings automatically trigger a second Framework Defense review.</p>
+          <span class="b-badge">Core Differentiator</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">{ }</div>
+          <h3>Any-Language Code Studio</h3>
+          <p>Paste Python (full AST taint slicing), SQL, JavaScript, TypeScript, PHP, Java, Go, or generic snippets with auto-detection and tailored static signals.</p>
+          <span class="b-badge">Interactive UI</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">⚑</div>
+          <h3>Anti-Injection Shield</h3>
+          <p>Untrusted code is isolated inside sanitized delimiters. If embedded text tries to force a <code>FALSE_POSITIVE</code> verdict, VulnGuard overrides it to manual review.</p>
+          <span class="b-badge">Security Hardened</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">↗</div>
+          <h3>Passive Website URL Audit</h3>
+          <p>Scores HTTPS/TLS, HSTS, CSP, clickjacking, CORS, cookies, version leakage, mixed content, and insecure forms with strict SSRF IP blocking.</p>
+          <span class="b-badge">A–F Grade + Fix</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">±</div>
+          <h3>Verified Patch Pipeline</h3>
+          <p>Synthesizes minimal unified diffs, blocks edits outside target files or CI workflows, runs <code>git apply --check</code>, AST checks, and hardened Docker tests.</p>
+          <span class="b-badge">No-Network Sandbox</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">◎</div>
+          <h3>OSV.dev Dependency SCA</h3>
+          <p>Scans <code>requirements*.txt</code> and <code>pyproject.toml</code> against OSV.dev for known CVEs and suggests concrete semantic upgrade versions.</p>
+          <span class="b-badge">Supply Chain</span>
+        </article>
+        <article class="bento">
+          <div class="b-ico">#</div>
+          <h3>Zero-Retention Hash Cache</h3>
+          <p>Caches triage verdicts strictly by SHA-256 content hash alongside parallel workers and tiered models (fast triage, stronger patching).</p>
+          <span class="b-badge">Fast &amp; Private</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="kb-section" id="faq">
+      <div class="kb-head">
+        <div>
+          <div class="kb-eyebrow">Quick Answers</div>
+          <h2>Questions developers and founders ask first.</h2>
+        </div>
+      </div>
+      <div class="faq-grid">
+        <details class="faq" open>
+          <summary>Is the Website URL audit safe and legal to run?</summary>
+          <p>Yes for sites you own or are authorized to inspect. It performs a single passive HTTP(S) GET request to inspect public headers, TLS certificates, cookie flags, and HTML hygiene — zero fuzzing, zero exploit payloads, and private/localhost IPs are blocked to prevent SSRF.</p>
+        </details>
+        <details class="faq">
+          <summary>Does VulnGuard-AI store my API key or source code?</summary>
+          <p>No. Your API key stays exclusively in your local <code>.env</code> file (gitignored) and is never sent to the browser or written into URLs. Code submitted in the studio runs inside an ephemeral temporary folder that is deleted right after analysis, and the verdict cache stores SHA-256 hashes only.</p>
+        </details>
+        <details class="faq">
+          <summary>Why combine Semgrep/AST rules with AI instead of pure AI?</summary>
+          <p>Pure LLM code reviewers hallucinate bugs and miss cross-file paths on large repos. Pairing deterministic AST/taint slicing with agentic reachability verification keeps context under 8k tokens, cuts noise, and provides reproducible metrics you can measure against a labeled benchmark.</p>
+        </details>
+        <details class="faq">
+          <summary>What is production-ready today vs. on the roadmap?</summary>
+          <p>Today's studio &amp; CLI cover Python AST/Semgrep scanning (SARIF + taint traces), adaptive Gemini/OpenAI/Anthropic triage, multi-language snippet review, passive URL auditing, OSV.dev SCA, prompt-injection tests, and diff/Docker verification hooks. Next milestones: live benchmark reporting on 100+ real labeled findings, multi-language Tree-sitter/SCIP graphs, GitHub App webhooks, and Firecracker sandboxes.</p>
+        </details>
+      </div>
+
+      <div class="cta-banner">
+        <div>
+          <h3>Want to see it catch a real bug vs. a false alarm?</h3>
+          <p>Jump back to the live scanner above to test Python, SQL, JavaScript, prompt-injection traps, or your own website URL in seconds.</p>
+        </div>
+        <a href="#scanner" class="cta-link">Try the Live Scanner ↑</a>
+      </div>
+    </section>
   </main>
 
   <footer>
